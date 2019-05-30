@@ -1,4 +1,4 @@
-NAME          etoh_pdc                                       
+NAME          etoh_pd                                        
 ROWS                                                         
  N  COST                                                     
  E  EQ1                                                      
