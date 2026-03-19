@@ -1,0 +1,33 @@
+#!/bin/bash
+
+test_path="${MODCELLHPC3_PATH}/test/min_2"
+problem_path="${MODCELLHPC3_PATH}/cases/ecoli-core/"
+input_csv="${test_path}/out.csv"
+output_pop="${test_path}/out.pop"
+minimized_pop="${test_path}/min_out.pop"
+output_csv="${test_path}/min_out.csv"
+#-----
+
+# Generate .pop file
+eval "python ${MODCELLHPC3_PATH}/io/csv2pop.py $problem_path $input_csv -o $output_pop"
+
+# Run module minimizer with approparite parameters
+objective_type="wgcp"
+alpha=5
+beta=2
+population_size=$(grep -c "#INDIVIDUAL" < "$output_pop")
+eval "${MODCELLHPC3_PATH}/src/modcell3 $problem_path $minimized_pop --initial_population=$output_pop --objective_type=$objective_type --alpha=$alpha --beta=$beta --population_size=$population_size --minimize_modules"
+
+# Generate final csv file
+eval "python ${MODCELLHPC3_PATH}/io/pop2csv.py $problem_path $minimized_pop -o $output_csv -a $alpha"
+
+# Assert expected output:
+printf "Assert output--------------------------------\n"
+printf "Expected solutions:\t 4\n"
+rawlines=$(wc -l < "$output_csv")
+lines=$((rawlines-1))
+printf "Computed solutions:\t %d\n" "$lines"
+printf "Expected checksum:\t %s\n" "TBD_RUN_TEST_TO_GENERATE"
+# if equal means ouput is identical, otherwise output could still be correct but changed due to different row order
+printf "Computed checksum:\t %s\n" $(sha256sum "$output_csv" | awk '{print $1}')
+

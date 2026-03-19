@@ -490,3 +490,7 @@ set_inf_crowding(MCproblem *mcp, Population *population)
     }
 }
 
+
+int mpi_comm_size;
+int mpi_pe;
+glp_smcp param;

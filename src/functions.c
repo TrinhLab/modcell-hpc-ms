@@ -18,6 +18,18 @@ void calculate_objectives(MCproblem *mcp, Individual *indv);
 void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bound);
 
 
+/**
+ * Copy genetic information from indv_source to indv_dest.
+ *
+ * Copies all relevant genetic information from indv_source to indv_dest.
+ * This includes the deletion status of each reaction, whether each reaction is
+ * used in each module, the objectives and penalty objectives of each model,
+ * and the rank and crowding distance of the individual.
+ *
+ * @param mcp The problem structure.
+ * @param indv_source The individual to copy from.
+ * @param indv_dest The individual to copy to.
+ */
 void
 copy_individual(MCproblem *mcp, Individual *indv_source, Individual *indv_dest)
 {

@@ -1,8 +1,10 @@
-#include <stdbool.h>
-#include <stdio.h>
-#include <glpk.h>
+#ifndef MODCELL_H
+#define MODCELL_H
+
+#include <cstdio>
+#include "lp_solver.h"
 #include "pcg_basic.h"
-#include "mpi.h"
+#include <mpi.h>
 
 /* Notation */
 #define UNKNOWN_OBJ -1
@@ -23,7 +25,9 @@
 /* Definitions */
 #define INF 1.0e14 		/* A value to simulate infinity */
 #define MAX_MODULES 200 	/* A value above any practical beta expected, used for array allocation. FIXME: This should be done dynamically*/
-#define LP_TIME_LIMIT_MILISEC 10000 /* Ensures GLPK does not get stuck trying to solve an LP */
+#define LP_TIME_LIMIT_MILISEC 10000 /* Per-LP wall-clock time limit for GLPK simplex, in milliseconds (10 s),
+                                     * applied via glp_smcp.tm_lim in solver_simplex().  Gurobi uses the
+                                     * separate GRB_DoubleParam_TimeLimit (seconds) configured in lp_solver.cpp. */
 #define LP_MSG_LEV GLP_MSG_OFF 	/* GLP output, options are: GLP_MSG_ERR  (will sometimes indicate that an LP could not be solved due to numerical issues), GLP_MSG_ALL (usefull for debuggin), or GLP_MSG_OFF (to avoid output)*/
 #define OBJ_TOL 0.015 		/* Tolerance value to consider two objectives different. Currently only look at two decimal digits, the 0.005 in the last place is for rounding */
 
@@ -34,22 +38,29 @@
 #define SAFE_ALLOC(expr) if( (expr) == NULL) { printf("Memory allocation failed, exiting...\n"); exit(-1);}
 
 /* ifdef settings */
-#define MIN_LOG 0 		/* Use it to work around GLPK un-silenceable output. However, turning this on messes up output buffering in MPI so only PE=0 prints in real time, while the rest print at the end */
+#define MIN_LOG 0 		/* Legacy workaround that redirects stdout to /dev/null via dup2() to suppress
+                         * GLPK's verbose internal output during MPS loading.  Now superseded by the
+                         * glp_term_hook() installed unconditionally in solver_init(), which cleanly
+                         * suppresses all GLPK terminal output without disturbing MPI output buffering.
+                         * Must remain 0. When enabled, only PE=0 prints in real time; other PEs
+                         * buffer all output until process exit due to dup2 stdout redirection. */
 
 /* Globals */
-glp_smcp param;
-int mpi_pe, mpi_comm_size;
+extern int mpi_pe, mpi_comm_size;
 
 /* Structures */
 
-typedef struct {
+typedef struct Individual{
  	/* ModCell */
  	bool *deletions; 		/* [n_variables]*/
-     	bool *modules; 			/* [n_models*n_variables] */
+    bool *modules; 			/* [n_models*n_variables] */
 	/* MOEA */
 	double *objectives; 		/* [n_models] */
 	double *penalty_objectives; 	/* [n_models] */
-	int rank; // This is currently unused.
+	int rank; /* Pareto front rank assigned during non-dominated sorting (1 = best front).
+	            * Set in environmental_selection() but not consulted by tournament_k2(),
+	            * which compares individuals via find_domination() and crowding_distance
+	            * directly.  Retained for potential future use or post-processing. */
 	double crowding_distance;
 } Individual;
 
@@ -59,14 +70,15 @@ typedef struct Population{
 } Population;
 
 typedef struct {
-	glp_prob *P; 		/* GLPK LP problem */
+	LPSolver *solver; 		/* LP solver (GLPK or Gurobi) */
 	int *cand_col_idx; 	/* [nvars] Contains model index that individual maps to or NOT_CANDIDATE if module is fixed. */
 	double *cand_og_lb; 	/* [n_cands] Maps indices of individuals to original lower bound values */
-	double *cand_og_ub; 	/* [n_cands] Maps indices of individuals to original lower bound values */
+	double *cand_og_ub; 	/* [n_cands] Maps individual indices to original upper bound values */
 	int *cand_col_type; 	/* [n_vars] GLPK column type */
 	int prod_col_idx; 	/* Index of the product secretion reaction */
 	int bio_col_idx; 	/* Index of the biomass formation reaction */
 	double max_prod_growth; /* Maximum rate of product synthesis for growth state */
+	double max_prod_non_growth; /* Maximum rate of product synthesis for non-growth state */
 	double no_deletion_objective; /* Objective value when no deletions are present */
 } LPproblem;
 
@@ -97,7 +109,9 @@ typedef struct {
 
 	/* Other */
 	int verbose;
-    	int use_modules;  /* = hmcp.beta > 0 */
+    	int use_modules;  /* 1 if beta > 0 (module reactions are active), 0 otherwise.
+                           * Controls whether the modules array is allocated, maintained,
+                           * and transmitted during MPI migration. */
 } MCproblem;
 
 typedef struct item { /* list item */
@@ -131,3 +145,8 @@ void run_moea(MCproblem *mcp, Population *initial_population);
 
 /* module_minimizer.c */
 void minimize_mr(MCproblem *mcp, Population *parent_population);
+
+/* deletion_minimizer.c */
+void minimize_deletions(MCproblem *mcp, Population *parent_population, int priority_k);
+
+#endif // MODCELL_H

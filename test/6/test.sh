@@ -1,7 +1,7 @@
 #!/bin/sh
 # Test dependent
 TEST_N="6"
-problem_path="${MODCELLHPC_PATH}/cases/ecoli-core/"
+problem_path="${MODCELLHPC3_PATH}/cases/ecoli-core/"
 prodnet_path="${MODCELL2_PATH}/problems/ecoli-core/prodnet.mat"
 ini_pop_file=""
 
@@ -18,23 +18,20 @@ max_run_time=7200
 migration_topology=1
 
 #
-test_path="${MODCELLHPC_PATH}/test/${TEST_N}"
+test_path="${MODCELLHPC3_PATH}/test/${TEST_N}"
 output_file="${test_path}/out.pop"
 output_file_csv="${test_path}/out.csv"
 
 
 # Run modcell
-eval "mpiexec -n 4 ${MODCELLHPC_PATH}/src/modcell $problem_path $output_file --initial_population=$ini_pop_file --objective_type=$objective_type --alpha=$alpha --beta=$beta --population_size=$population_size --n_generations=$n_generations --seed=$seed --crossover_probability=$crossover_probability --mutation_probability=$mutation_probability --max_run_time=$max_run_time --migration_topology=$migration_topology" || exit
+eval "mpiexec -n 4 ${MODCELLHPC3_PATH}/src/modcell3 $problem_path $output_file --initial_population=$ini_pop_file --objective_type=$objective_type --alpha=$alpha --beta=$beta --population_size=$population_size --n_generations=$n_generations --seed=$seed --crossover_probability=$crossover_probability --mutation_probability=$mutation_probability --max_run_time=$max_run_time --migration_topology=$migration_topology" || exit
 
 # Convert ouput
-eval "${MODCELLHPC_PATH}/io/popmerge.sh $test_path/" || exit
+eval "${MODCELLHPC3_PATH}/io/popmerge.sh $test_path/" || exit
 
 # Convert ouput
-eval "${MODCELLHPC_PATH}/io/pop2csv.py $problem_path $output_file -o $output_file_csv" || exit
+eval "python ${MODCELLHPC3_PATH}/io/pop2csv.py $problem_path $output_file -o $output_file_csv" || exit
 
 # Check with matlab
-temp_script=$(mktemp)
-echo "cd ${test_path}" >> $temp_script
-echo "test_objectives(\"${output_file_csv}\", \"${prodnet_path}\")" >> $temp_script
-eval "${MATLAB_BIN} -nodesktop -nodisplay -sd ~/wrk/s/matlab < $temp_script"
+eval "matlab -batch \"addpath(genpath('${MODCELL2_PATH}')); addpath(genpath('${MODCELLHPC3_PATH}/test')); initCobraToolbox(false); test_objectives('${output_file_csv}', '${prodnet_path}', 'wGCP');\""
 

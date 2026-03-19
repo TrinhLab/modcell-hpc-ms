@@ -1,2 +1,4 @@
 prod_rxn_name=EX_ibu45
 max_prod_growth=9.678552
+max_prod_non_growth=10.000000
+bio_rxn_name=BIOMASS_Ecoli_core_w_GAM

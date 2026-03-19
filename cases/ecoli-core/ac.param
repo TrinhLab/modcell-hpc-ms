@@ -1,2 +1,4 @@
 prod_rxn_name=EX_ac_32
 max_prod_growth=9.700947
+max_prod_non_growth=10.000000
+bio_rxn_name=BIOMASS_Ecoli_core_w_GAM

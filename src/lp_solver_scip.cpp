@@ -1,0 +1,194 @@
+#include "lp_solver_scip.h"
+#include "scip/scipdefplugins.h"
+#include <cstring>
+
+SCIPSolver::SCIPSolver() {
+    SCIP_CALL_EXC( SCIPcreate(&scip) );
+    SCIP_CALL_EXC( SCIPincludeDefaultPlugins(scip) );
+    SCIP_CALL_EXC( SCIPcreateProbBasic(scip, "modcell") );
+    
+    /* Disable output */
+    SCIPsetMessagehdlrQuiet(scip, TRUE);
+    
+    /* Set parameters */
+    SCIP_CALL_EXC( SCIPsetIntParam(scip, "display/verblevel", 0) );
+    SCIP_CALL_EXC( SCIPsetRealParam(scip, "limits/time", 10.0) );
+}
+
+SCIPSolver::~SCIPSolver() {
+    /*
+     * CRITICAL: Cannot throw exceptions from destructor!
+     * Use direct SCIPfree without SCIP_CALL_EXC macro
+     */
+    if (scip) {
+        SCIPfree(&scip);
+    }
+}
+
+int SCIPSolver::read_mps(const char *filename) {
+    /* SCIPreadProb signature: SCIPreadProb(scip, filename, extension) - 3 args, extension can be NULL */
+    SCIP_CALL_EXC( SCIPreadProb(scip, filename, NULL) );
+    return 0;
+}
+
+void SCIPSolver::adv_basis() {
+    /* SCIP manages its own basis */
+}
+
+int SCIPSolver::find_col(const char *name) {
+    auto it = col_name_cache.find(name);
+    if (it != col_name_cache.end()) {
+        return it->second;
+    }
+    
+    /* Search for variable by name */
+    SCIP_VAR **vars = SCIPgetVars(scip);
+    int nvars = SCIPgetNVars(scip);
+    
+    for (int i = 0; i < nvars; i++) {
+        if (strcmp(SCIPvarGetName(vars[i]), name) == 0) {
+            col_name_cache[name] = i;
+            return i;
+        }
+    }
+    return -1;
+}
+
+void SCIPSolver::create_index() {
+    col_name_cache.clear();
+    SCIP_VAR **vars = SCIPgetVars(scip);
+    int nvars = SCIPgetNVars(scip);
+    
+    for (int i = 0; i < nvars; i++) {
+        col_name_cache[SCIPvarGetName(vars[i])] = i;
+    }
+}
+
+void SCIPSolver::delete_index() {
+    col_name_cache.clear();
+}
+
+int SCIPSolver::get_col_type(int col_idx) {
+    SCIP_VAR **vars = SCIPgetVars(scip);
+    int nvars = SCIPgetNVars(scip);
+    
+    if (col_idx < 0 || col_idx >= nvars) {
+        return BOUND_DOUBLE;
+    }
+    
+    SCIP_Real lb = SCIPvarGetLbGlobal(vars[col_idx]);
+    SCIP_Real ub = SCIPvarGetUbGlobal(vars[col_idx]);
+    
+    if (lb == ub) return BOUND_FIXED;
+    if (SCIPisInfinity(scip, -lb) && SCIPisInfinity(scip, ub)) return BOUND_FREE;
+    if (!SCIPisInfinity(scip, -lb) && SCIPisInfinity(scip, ub)) return BOUND_LOWER;
+    if (SCIPisInfinity(scip, -lb) && !SCIPisInfinity(scip, ub)) return BOUND_UPPER;
+    return BOUND_DOUBLE;
+}
+
+double SCIPSolver::get_col_lb(int col_idx) {
+    SCIP_VAR **vars = SCIPgetVars(scip);
+    int nvars = SCIPgetNVars(scip);
+    
+    if (col_idx < 0 || col_idx >= nvars) {
+        return 0.0;
+    }
+    return SCIPvarGetLbGlobal(vars[col_idx]);
+}
+
+double SCIPSolver::get_col_ub(int col_idx) {
+    SCIP_VAR **vars = SCIPgetVars(scip);
+    int nvars = SCIPgetNVars(scip);
+    
+    if (col_idx < 0 || col_idx >= nvars) {
+        return 0.0;
+    }
+    return SCIPvarGetUbGlobal(vars[col_idx]);
+}
+
+void SCIPSolver::set_col_bnds(int col_idx, int bound_type, double lb, double ub) {
+    /*
+     * CRITICAL SCIP STAGE MANAGEMENT:
+     * SCIPchgVarLbGlobal/UbGlobal are only valid in stages: PROBLEM, TRANSFORMING, TRANSFORMED, PRESOLVING, SOLVING
+     * After SCIPsolve() completes, SCIP is in SCIP_STAGE_SOLVED - NOT in the allowed list!
+     * 
+     * Modcell's EA loop repeatedly calls: solve → change bounds → re-solve
+     * To support this, we must call SCIPfreeTransform() to reset SCIP back to PROBLEM stage before changing bounds.
+     */
+    SCIP_STAGE stage = SCIPgetStage(scip);
+    if (stage == SCIP_STAGE_SOLVED) {
+        /* Must reset to PROBLEM stage before changing bounds */
+        SCIP_CALL_EXC( SCIPfreeTransform(scip) );
+    }
+    
+    SCIP_VAR **vars = SCIPgetVars(scip);
+    int nvars = SCIPgetNVars(scip);
+    
+    if (col_idx < 0 || col_idx >= nvars) {
+        return;
+    }
+    
+    SCIP_VAR *var = vars[col_idx];
+    
+    switch (bound_type) {
+        case BOUND_FIXED:
+            SCIP_CALL_EXC( SCIPchgVarLbGlobal(scip, var, lb) );
+            SCIP_CALL_EXC( SCIPchgVarUbGlobal(scip, var, lb) );
+            break;
+        case BOUND_FREE:
+            SCIP_CALL_EXC( SCIPchgVarLbGlobal(scip, var, -SCIPinfinity(scip)) );
+            SCIP_CALL_EXC( SCIPchgVarUbGlobal(scip, var, SCIPinfinity(scip)) );
+            break;
+        case BOUND_LOWER:
+            SCIP_CALL_EXC( SCIPchgVarLbGlobal(scip, var, lb) );
+            SCIP_CALL_EXC( SCIPchgVarUbGlobal(scip, var, SCIPinfinity(scip)) );
+            break;
+        case BOUND_UPPER:
+            SCIP_CALL_EXC( SCIPchgVarLbGlobal(scip, var, -SCIPinfinity(scip)) );
+            SCIP_CALL_EXC( SCIPchgVarUbGlobal(scip, var, ub) );
+            break;
+        case BOUND_DOUBLE:
+            SCIP_CALL_EXC( SCIPchgVarLbGlobal(scip, var, lb) );
+            SCIP_CALL_EXC( SCIPchgVarUbGlobal(scip, var, ub) );
+            break;
+    }
+}
+
+double SCIPSolver::get_col_prim(int col_idx) {
+    SCIP_VAR **vars = SCIPgetVars(scip);
+    int nvars = SCIPgetNVars(scip);
+    
+    if (col_idx < 0 || col_idx >= nvars) {
+        return 0.0;
+    }
+    
+    /*
+     * SCIPgetBestSol returns the best solution found (SCIP_SOL*), not partial solution
+     * This is the correct function for LP/MIP solution retrieval
+     */
+    SCIP_SOL *sol = SCIPgetBestSol(scip);
+    if (sol == NULL) {
+        return 0.0;
+    }
+    
+    return SCIPgetSolVal(scip, sol, vars[col_idx]);
+}
+
+int SCIPSolver::simplex() {
+    SCIP_CALL_EXC( SCIPsolve(scip) );
+    return 0;
+}
+
+int SCIPSolver::get_status() {
+    SCIP_STATUS status = SCIPgetStatus(scip);
+    
+    if (status == SCIP_STATUS_OPTIMAL) return SOLVER_OPTIMAL;
+    if (status == SCIP_STATUS_INFEASIBLE) return SOLVER_INFEASIBLE;
+    if (status == SCIP_STATUS_UNBOUNDED) return SOLVER_UNBOUNDED;
+    
+    return SOLVER_ERROR;
+}
+
+const char* SCIPSolver::get_prob_name() {
+    return SCIPgetProbName(scip);
+}

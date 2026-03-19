@@ -111,7 +111,7 @@ def main():
     # Remove duplicated solutions
     obj_idx = df.columns.str.contains(r'\(objective\)')
     prior_size = df.shape[0]
-    df = df.drop_duplicates(subset=df.columns[np.logical_not(obj_idx)])  # Do  not consider objectives in case of FP error
+    df = df.drop_duplicates(subset=df.columns[np.logical_not(obj_idx)], keep='last')  # Do  not consider objectives in case of FP error
     print(f"Unique solutions:\t\t {df.shape[0]}/{prior_size}")
 
     if not args.write_all:

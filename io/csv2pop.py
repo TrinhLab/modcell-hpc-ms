@@ -17,12 +17,15 @@ def main():
     parser.add_argument('pf_path', help='Path to the .csv file to be converted')
     default_output = "<pf_path>_pf.pop"
     parser.add_argument('-o','--output_path', help='output file name', default=default_output, type=str)
+    parser.add_argument('-c','--combine_objective', help='whether to add objective or not', default='NO', type=str)
     args = parser.parse_args()
 
     if args.output_path == default_output:
         output_path = "{}_pf.pop".format(args.pf_path.replace('.csv', ''))
     else:
         output_path = args.output_path
+
+    include_objective = args.combine_objective.upper()
 
     # Mapping dictionaries for ids
     mdf = pd.read_csv(os.path.join(args.problem_path, "modelidmap.csv"))
@@ -49,8 +52,12 @@ def main():
                 f.write('{},{}\n'.format(m_map[model_id], new_rxns))
             else:
                 f.write('{}\n'.format(m_map[model_id]))
-
+        
         f.write("#OBJECTIVES\n")
+        if include_objective == 'YES':
+            for model_id in m_map.keys():
+                item_obj = str(row['{}(objective)'.format(model_id)])
+                f.write('{},{}\n'.format(m_map[model_id], item_obj))
 
     with open(output_path, 'w') as f:
         f.write("#METADATA\n")
@@ -60,6 +67,8 @@ def main():
 
         for row in pf_df.iterrows():
             write_design(row[1])
+        if include_objective=="YES":
+            f.write("#ENDFILE\n")
 
     print("Output written to: ", output_path)
 

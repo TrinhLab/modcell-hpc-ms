@@ -7,6 +7,16 @@
 
 #define LMAX 10000 /* memory block size for dynamica allocation, reallocation seems to have issues */
 
+/**
+ * Return the file extension of a file specification string.
+ *
+ * The returned string is a pointer to the last occurrence of '.'
+ * in the string, or an empty string if the '.' is not found.
+ *
+ * @param fspec The file specification string
+ *
+ * @return The file extension string, or an empty string.
+ */
 const char *
 get_file_extension(const char *fspec)
 {
@@ -16,6 +26,15 @@ get_file_extension(const char *fspec)
     return ++e; /* pointer increased to avoid "." in extension */
 }
 
+/**
+ * Return a copy of the string with the file extension removed.
+ *
+ * If the string does not have a file extension, the returned string is a copy of the original.
+ *
+ * @param mystr The string to remove the extension from.
+ *
+ * @return A dynamically allocated string with the extension removed.
+ */
 char *
 remove_file_extension(char* mystr)
 {
@@ -32,6 +51,14 @@ remove_file_extension(char* mystr)
     return retstr;
 }
 
+/**
+ * Check if the file_name has the given extension.
+ *
+ * @param file_name The file name to check
+ * @param extension The extension to check for
+ *
+ * @return 1 if the file has the given extension, 0 otherwise
+ */
 int
 is_extension(char *file_name, char *extension)
 {

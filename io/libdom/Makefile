@@ -1,6 +1,7 @@
-libdom.so:
-	gcc -O3 -shared -o libdom.so -fPIC libdom.c
-clean:
-	rm libdom.so
+libdom.so: libdom.cpp libdom.hpp
+	g++ -O3 -shared -o libdom.so -fPIC libdom.cpp
 
-.PHONY : clean, libdom.so
+clean:
+	rm -f libdom.so
+
+.PHONY : clean libdom.so
