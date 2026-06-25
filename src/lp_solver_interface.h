@@ -65,7 +65,8 @@ struct LPSolver {
 };
 
 /* Solver initialization and management */
-void solver_init(SolverType solver_type, int verbose);
+void solver_init(SolverType solver_type, int verbose, const char *params_dir, int mpi_pe);
+const char* solver_get_param_file();
 LPSolver* solver_create_problem();
 void solver_free_problem(LPSolver *solver);
 

@@ -1,18 +1,32 @@
 #include "lp_solver_scip.h"
+#include "lp_solver_params.h"
 #include "scip/scipdefplugins.h"
 #include <cstring>
+
+static void scip_apply_builtin_defaults(SCIP *scip) {
+    SCIPsetMessagehdlrQuiet(scip, TRUE);
+    SCIPsetIntParam(scip, "display/verblevel", 0);
+    SCIPsetRealParam(scip, "limits/time", 10.0);
+}
 
 SCIPSolver::SCIPSolver() {
     SCIP_CALL_EXC( SCIPcreate(&scip) );
     SCIP_CALL_EXC( SCIPincludeDefaultPlugins(scip) );
+
+    if (const char *pf = solver_get_param_file()) {
+        SCIP_RETCODE ret = SCIPreadParams(scip, pf);
+        if (ret != SCIP_OKAY) {
+            fprintf(stderr,
+                    "Warning: failed to load SCIP params from %s; "
+                    "using built-in defaults.\n",
+                    pf);
+            scip_apply_builtin_defaults(scip);
+        }
+    } else {
+        scip_apply_builtin_defaults(scip);
+    }
+
     SCIP_CALL_EXC( SCIPcreateProbBasic(scip, "modcell") );
-    
-    /* Disable output */
-    SCIPsetMessagehdlrQuiet(scip, TRUE);
-    
-    /* Set parameters */
-    SCIP_CALL_EXC( SCIPsetIntParam(scip, "display/verblevel", 0) );
-    SCIP_CALL_EXC( SCIPsetRealParam(scip, "limits/time", 10.0) );
 }
 
 SCIPSolver::~SCIPSolver() {

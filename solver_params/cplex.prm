@@ -1,0 +1,8 @@
+# Modcell reoptimization profile (matches built-in defaults)
+# Dual simplex, single thread, 10 s per-LP limit
+
+CPXPARAM_ScreenOutput 0
+CPXPARAM_MIP_Display 0
+CPX_PARAM_THREADS 1
+CPXPARAM_TimeLimit 10
+CPX_PARAM_LPMETHOD 2

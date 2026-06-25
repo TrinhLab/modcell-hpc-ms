@@ -4,6 +4,7 @@ notes/
 __pycache__
 /tools/tentative
 src/modcell
+.Archive/
 # Temporary
 template/
 old/
@@ -13,3 +14,8 @@ bin/
 notes
 *.log
 .vscode/
+documentations/
+benchmark/results_v2/
+benchmark/results_v3/
+benchmark/results_gem_148/
+benchmark/

@@ -1,17 +1,29 @@
 #include "lp_solver_highs.h"
+#include "lp_solver_params.h"
 #include <cstring>
 #include <stdexcept>
 
-HighsSolver::HighsSolver() {
-    /* Configure HiGHS options for silent operation */
+static void highs_apply_builtin_defaults(Highs &highs) {
     highs.setOptionValue("output_flag", false);
     highs.setOptionValue("log_to_console", false);
-    
-    /* Set time limit */
     highs.setOptionValue("time_limit", 10.0);
-    
-    /* Use dual simplex (generally faster for LP) */
+    highs.setOptionValue("solver", "simplex");
     highs.setOptionValue("simplex_strategy", kSimplexStrategyDual);
+}
+
+HighsSolver::HighsSolver() {
+    highs_apply_builtin_defaults(highs);
+
+    if (const char *pf = solver_get_param_file()) {
+        const HighsStatus st = highs.readOptions(pf);
+        if (st != HighsStatus::kOk) {
+            fprintf(stderr,
+                    "Warning: failed to load HiGHS options from %s; "
+                    "using built-in defaults.\n",
+                    pf);
+            highs_apply_builtin_defaults(highs);
+        }
+    }
 }
 
 HighsSolver::~HighsSolver() {
@@ -165,14 +177,12 @@ double HighsSolver::get_col_prim(int col_idx) {
 }
 
 int HighsSolver::simplex() {
-    /* Solve the LP using HiGHS */
-    HighsStatus status = highs.run();
-    
-    if (status == HighsStatus::kOk) {
+    const HighsStatus status = highs.run();
+
+    if (status == HighsStatus::kOk || status == HighsStatus::kWarning) {
         return 0;
     }
-    
-    fprintf(stderr, "HiGHS warning: solve returned status %d\n", (int)status);
+
     return 1;
 }
 

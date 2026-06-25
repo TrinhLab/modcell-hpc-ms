@@ -1,21 +1,44 @@
 #include "lp_solver_gurobi.h"
+#include "lp_solver_params.h"
 #include <cstring>
+
+static void gurobi_apply_builtin_defaults(GRBEnv *env) {
+    env->set(GRB_IntParam_OutputFlag, 0);
+    env->set(GRB_IntParam_LogToConsole, 0);
+    env->set(GRB_IntParam_Method, 1);  /* Dual simplex */
+    env->set(GRB_IntParam_Threads, 1);
+    env->set(GRB_IntParam_Presolve, 1);  /* Aggressive presolve */
+    env->set(GRB_DoubleParam_FeasibilityTol, 1e-6);
+    env->set(GRB_DoubleParam_OptimalityTol, 1e-6);
+    env->set(GRB_IntParam_ScaleFlag, 2);
+    env->set(GRB_IntParam_DualReductions, 0);
+    env->set(GRB_IntParam_InfUnbdInfo, 0);
+    env->set(GRB_IntParam_Sifting, 0);
+    env->set(GRB_DoubleParam_TimeLimit, 10.0);
+}
+
+static void gurobi_enforce_mpi_safety(GRBEnv *env) {
+    env->set(GRB_IntParam_Threads, 1);
+}
 
 GurobiSolver::GurobiSolver() {
     try {
         env = new GRBEnv(true);
-        env->set(GRB_IntParam_OutputFlag, 0);
-        env->set(GRB_IntParam_LogToConsole, 0);
-        env->set(GRB_IntParam_Method, 1);  /* Dual simplex */
-        env->set(GRB_IntParam_Threads, 1);  /* Single thread */
-        env->set(GRB_IntParam_Presolve, 1);  /* Aggressive presolve */
-        env->set(GRB_DoubleParam_FeasibilityTol, 1e-6);
-        env->set(GRB_DoubleParam_OptimalityTol, 1e-6);
-        env->set(GRB_IntParam_ScaleFlag, 2);
-        env->set(GRB_IntParam_DualReductions, 0);
-        env->set(GRB_IntParam_InfUnbdInfo, 0);
-        env->set(GRB_IntParam_Sifting, 0);
-        env->set(GRB_DoubleParam_TimeLimit, 10.0);
+        gurobi_apply_builtin_defaults(env);
+
+        if (const char *pf = solver_get_param_file()) {
+            try {
+                env->readParams(pf);
+            } catch (GRBException &e) {
+                fprintf(stderr,
+                        "Warning: failed to load Gurobi params from %s (%s); "
+                        "using built-in defaults.\n",
+                        pf, e.getMessage().c_str());
+                gurobi_apply_builtin_defaults(env);
+            }
+        }
+
+        gurobi_enforce_mpi_safety(env);
         env->start();
         model = new GRBModel(*env);
     } catch (GRBException &e) {
@@ -156,8 +179,7 @@ int GurobiSolver::simplex() {
         int status = model->get(GRB_IntAttr_Status);
         if (status == GRB_OPTIMAL) return 0;
         return 1;
-    } catch (GRBException &e) {
-        fprintf(stderr, "Gurobi error optimizing: %s\n", e.getMessage().c_str());
+    } catch (GRBException &) {
         return 1;
     }
 }

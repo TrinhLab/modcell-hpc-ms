@@ -69,6 +69,7 @@ static char args_doc[] = "PROBLEM_DIR OUTPUT_FILE";
 #define OPT_MINIMIZE_MR  1            /* --minimize_mr */
 #define OPT_MINIMIZE_DELETIONS  2     /* --deletion_minimizer */
 #define OPT_DELETION_PRIORITY  3      /* --deletion_priority */
+#define OPT_SOLVER_PARAMS_DIR  4      /* --solver-params-dir */
 
 /* The options we understand. */
 static struct argp_option options[] = {
@@ -78,6 +79,7 @@ static struct argp_option options[] = {
   {"alpha",                     'a', "INT",       0, "Max. number of deletions" },
   {"beta",                      'b', "INT",       0, "Max. number of module reactions" },
   {"solver",                    'l', "STRING",    0, "LP solver: 'glpk' (default), 'gurobi', 'cplex', 'highs', 'scip', or 'mosek'" },
+  {"solver-params-dir",         OPT_SOLVER_PARAMS_DIR, "DIR", 0, "Directory with solver-specific parameter files (gurobi.prm, cplex.prm, etc.). GLPK ignores this. If omitted or file missing, built-in defaults are used." },
   {"seed",                      'r', "INT",       0, "RNG seed. Note that actual seed will be seed + PE_number" },
   {"population_size",           's', "INT",       0, "Number of individuals" },
   {"crossover_probability",     'c', "FLOAT",       0, "Value between 0 and 1 that indicates the chances of crossover for each individual" },
@@ -98,7 +100,7 @@ static struct argp_option options[] = {
 struct arguments
 {
   char *args[2];     /* arg1 and arg2 */
-  char *objective_type, *initial_population, *solver, *deletion_priority;
+  char *objective_type, *initial_population, *solver, *deletion_priority, *solver_params_dir;
   int alpha, beta, seed, max_run_time, migration_interval, population_size, verbose, n_generations, migration_policy, migration_topology, minimize_modules, minimize_deletions;
   float crossover_probability, mutation_probability, migration_fraction;
 };
@@ -171,6 +173,9 @@ parse_opt (int key, char *arg, struct argp_state *state)
       break;
     case OPT_DELETION_PRIORITY:
       arguments->deletion_priority = arg;
+      break;
+    case OPT_SOLVER_PARAMS_DIR:
+      arguments->solver_params_dir = arg;
       break;
 
     case ARGP_KEY_ARG:
@@ -616,6 +621,7 @@ main (int argc, char **argv)
     arguments.initial_population = const_cast<char*>("");
     arguments.objective_type = const_cast<char*>("wgcp");
     arguments.solver = const_cast<char*>("glpk");
+    arguments.solver_params_dir = const_cast<char*>("");
     arguments.alpha = 5;
     arguments.beta = 0;
     arguments.seed = 0;
@@ -666,7 +672,9 @@ main (int argc, char **argv)
         if (mpi_pe == 0 && arguments.verbose) printf("Using GLPK solver (default)\n");
     }
     
-    solver_init(solver_type, arguments.verbose);
+    solver_init(solver_type, arguments.verbose,
+                arguments.solver_params_dir[0] ? arguments.solver_params_dir : nullptr,
+                mpi_pe);
 
     MCproblem mcp = read_problem(arguments.args[0]);
     load_parameters(&mcp, &arguments);

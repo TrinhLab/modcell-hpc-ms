@@ -1,0 +1,5 @@
+# Modcell reoptimization profile (matches built-in defaults)
+# Silent, 10 s per-LP limit
+
+display/verblevel = 0
+limits/time = 10

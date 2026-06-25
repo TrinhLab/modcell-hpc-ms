@@ -1,0 +1,9 @@
+# Vendor-minimal profile: auto method, MPI-safe thread count, 10 s limit
+# Use: --solver-params-dir=solver_params/vendor
+
+Method -1
+Threads 1
+TimeLimit 10
+OutputFlag 0
+LogToConsole 0
+DualReductions 0

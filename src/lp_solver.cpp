@@ -1,5 +1,6 @@
 /* LP Solver abstraction layer - supports GLPK, Gurobi, CPLEX, HiGHS, SCIP, MOSEK */
 #include "lp_solver_interface.h"
+#include "lp_solver_params.h"
 #include "lp_solver_glpk.h"
 
 #ifdef USE_GUROBI
@@ -25,11 +26,13 @@
 static SolverType g_solver_type = SOLVER_GLPK;
 static int g_solver_verbose = 0;
 
-void solver_init(SolverType solver_type, int verbose) {
+void solver_init(SolverType solver_type, int verbose, const char *params_dir, int mpi_pe) {
     g_solver_type = solver_type;
     g_solver_verbose = verbose;
+
+    solver_params_init(solver_type, params_dir, verbose, mpi_pe);
     
-    if (verbose) {
+    if (verbose && (mpi_pe < 0 || mpi_pe == 0)) {
         switch (solver_type) {
             case SOLVER_GLPK:
                 fprintf(stderr, "Using GLPK solver\n");

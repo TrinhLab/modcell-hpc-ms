@@ -1,8 +1,21 @@
 #include "lp_solver_mosek.h"
+#include "lp_solver_params.h"
 #include <cstring>
 
 static void MSKAPI print_str(void *handle, const char str[]) {
     /* Silent callback */
+}
+
+static void mosek_apply_builtin_defaults(MSKtask_t task) {
+    MSK_linkfunctotaskstream(task, MSK_STREAM_LOG, nullptr, print_str);
+    MSK_putintparam(task, MSK_IPAR_LOG, 0);
+    MSK_putintparam(task, MSK_IPAR_NUM_THREADS, 1);
+    MSK_putdouparam(task, MSK_DPAR_OPTIMIZER_MAX_TIME, 10.0);
+    MSK_putintparam(task, MSK_IPAR_OPTIMIZER, MSK_OPTIMIZER_DUAL_SIMPLEX);
+}
+
+static void mosek_enforce_mpi_safety(MSKtask_t task) {
+    MSK_putintparam(task, MSK_IPAR_NUM_THREADS, 1);
 }
 
 MOSEKSolver::MOSEKSolver() {
@@ -18,11 +31,21 @@ MOSEKSolver::MOSEKSolver() {
         MSK_deleteenv(&env);
         throw std::runtime_error("MOSEK task creation failed");
     }
-    
-    /* Disable output */
-    MSK_linkfunctotaskstream(task, MSK_STREAM_LOG, nullptr, print_str);
-    MSK_putintparam(task, MSK_IPAR_LOG, 0);
-    MSK_putdouparam(task, MSK_DPAR_OPTIMIZER_MAX_TIME, 10.0);
+
+    mosek_apply_builtin_defaults(task);
+
+    if (const char *pf = solver_get_param_file()) {
+        r = MSK_readparamfile(task, pf);
+        if (r != MSK_RES_OK) {
+            fprintf(stderr,
+                    "Warning: failed to load MOSEK params from %s; "
+                    "using built-in defaults.\n",
+                    pf);
+            mosek_apply_builtin_defaults(task);
+        }
+    }
+
+    mosek_enforce_mpi_safety(task);
 }
 
 MOSEKSolver::~MOSEKSolver() {
@@ -141,12 +164,7 @@ double MOSEKSolver::get_col_prim(int col_idx) {
 }
 
 int MOSEKSolver::simplex() {
-    MSKrescodee r = MSK_optimizetrm(task, nullptr);
-    if (r != MSK_RES_OK) {
-        fprintf(stderr, "MOSEK error during optimization\n");
-        return 1;
-    }
-    return 0;
+    return MSK_optimizetrm(task, nullptr) == MSK_RES_OK ? 0 : 1;
 }
 
 int MOSEKSolver::get_status() {

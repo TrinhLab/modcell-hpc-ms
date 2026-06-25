@@ -137,7 +137,7 @@ ifeq ($(link), dynamic)
 	LIBS = -L$(GLPK_LIB) -lglpk
 endif
 
-SRC_BASE = modcell.cpp functions.cpp init.cpp module_minimizer.cpp deletion_minimizer.cpp moea.cpp pcg_basic.cpp lp_solver.cpp lp_solver_glpk.cpp
+SRC_BASE = modcell.cpp functions.cpp init.cpp module_minimizer.cpp deletion_minimizer.cpp moea.cpp pcg_basic.cpp lp_solver.cpp lp_solver_params.cpp lp_solver_glpk.cpp
 SRC = $(SRC_BASE) $(SRC_EXTRA)
 ODIR = obj
 

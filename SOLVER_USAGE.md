@@ -2,9 +2,9 @@
 
 ## Overview
 
-ModCell-HPC3 now supports multiple LP solvers through a unified abstraction layer:
+ModCell-HPC3 supports multiple LP solvers through a unified abstraction layer:
 - **GLPK** (default): Open-source, always available
-- **Gurobi**: Commercial solver with better performance (optional)
+- **Gurobi**, **CPLEX**, **HiGHS**, **SCIP**, **MOSEK**: Optional (compiled if libraries are found)
 
 ## Usage
 
@@ -14,14 +14,42 @@ Use the `--solver` or `-l` command-line option:
 
 ```bash
 # Use GLPK (default)
-./modcell3 -l glpk cases/ecoli-core/ output.pop
+./modcell3 -l glpk cases/ecoli-gem/ output.pop
 
 # Use Gurobi (if compiled with Gurobi support)
-./modcell3 -l gurobi cases/ecoli-core/ output.pop
+./modcell3 -l gurobi cases/ecoli-gem/ output.pop
 
 # Default is GLPK if not specified
-./modcell3 cases/ecoli-core/ output.pop
+./modcell3 cases/ecoli-gem/ output.pop
 ```
+
+### Solver Parameter Files
+
+Optional per-solver tuning via `--solver-params-dir`:
+
+```bash
+./modcell3 -l gurobi --solver-params-dir=../solver_params cases/ecoli-gem/ output.pop
+```
+
+| Solver | Param file (in the given directory) |
+|---|---|
+| Gurobi | `gurobi.prm` |
+| CPLEX | `cplex.prm` |
+| HiGHS | `highs.options` |
+| SCIP | `scip.set` |
+| MOSEK | `mosek.par` |
+| GLPK | *(ignored — no param file support)* |
+
+**Behavior:**
+- If `--solver-params-dir` is **not** set: built-in defaults in C++ are used.
+- If set but the file is **missing**: built-in defaults are used (info message on PE 0).
+- If set and file **loads**: native parameters are applied; `Threads=1` is always enforced for Gurobi, CPLEX, and MOSEK (MPI safety).
+
+Example parameter sets are in [`solver_params/`](solver_params/):
+- `solver_params/` — recommended reoptimization profile (matches built-in defaults)
+- `solver_params/vendor/` — vendor-minimal profile (auto method, threads=1, 10 s limit)
+
+See [`solver_params/README.md`](solver_params/README.md) for details.
 
 ### View All Options
 
@@ -29,9 +57,10 @@ Use the `--solver` or `-l` command-line option:
 ./modcell3 --help
 ```
 
-Look for the solver option:
+Look for:
 ```
--l, --solver=STRING        LP solver: 'glpk' (default) or 'gurobi'
+-l, --solver=STRING              LP solver: 'glpk' (default), 'gurobi', ...
+    --solver-params-dir=DIR      Directory with solver-specific parameter files
 ```
 
 ## Compilation

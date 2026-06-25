@@ -1,7 +1,20 @@
 #include "lp_solver_cplex.h"
+#include "lp_solver_params.h"
 #include <cstring>
 #include <cstdlib>
 #include <stdexcept>
+
+static void cplex_apply_builtin_defaults(CPXENVptr env) {
+    CPXsetintparam(env, CPXPARAM_ScreenOutput, CPX_OFF);
+    CPXsetintparam(env, CPXPARAM_MIP_Display, 0);
+    CPXsetintparam(env, CPX_PARAM_THREADS, 1);
+    CPXsetdblparam(env, CPXPARAM_TimeLimit, 10.0);
+    CPXsetintparam(env, CPX_PARAM_LPMETHOD, CPX_ALG_DUAL);
+}
+
+static void cplex_enforce_mpi_safety(CPXENVptr env) {
+    CPXsetintparam(env, CPX_PARAM_THREADS, 1);
+}
 
 CPLEXSolver::CPLEXSolver() {
     int status = 0;
@@ -10,10 +23,20 @@ CPLEXSolver::CPLEXSolver() {
         fprintf(stderr, "CPLEX error: Cannot open CPLEX environment, status=%d\n", status);
         throw std::runtime_error("CPLEX initialization failed");
     }
-    
-    /* Disable CPLEX output */
-    CPXsetintparam(env, CPXPARAM_ScreenOutput, CPX_OFF);
-    CPXsetintparam(env, CPXPARAM_MIP_Display, 0);
+
+    cplex_apply_builtin_defaults(env);
+
+    if (const char *pf = solver_get_param_file()) {
+        if (CPXreadcopyparam(env, const_cast<char*>(pf))) {
+            fprintf(stderr,
+                    "Warning: failed to load CPLEX params from %s; "
+                    "using built-in defaults.\n",
+                    pf);
+            cplex_apply_builtin_defaults(env);
+        }
+    }
+
+    cplex_enforce_mpi_safety(env);
     
     lp = CPXcreateprob(env, &status, "modcell");
     if (!lp) {
@@ -164,12 +187,7 @@ double CPLEXSolver::get_col_prim(int col_idx) {
 }
 
 int CPLEXSolver::simplex() {
-    /* CPXlpopt solves LP using simplex method - returns 0 on success */
-    int status = CPXlpopt(env, lp);
-    if (status != 0) {
-        fprintf(stderr, "CPLEX warning: CPXlpopt returned status %d\n", status);
-    }
-    return status;
+    return CPXlpopt(env, lp);
 }
 
 int CPLEXSolver::get_status() {
