@@ -7,7 +7,7 @@ static void gurobi_apply_builtin_defaults(GRBEnv *env) {
     env->set(GRB_IntParam_LogToConsole, 0);
     env->set(GRB_IntParam_Method, 1);  /* Dual simplex */
     env->set(GRB_IntParam_Threads, 1);
-    env->set(GRB_IntParam_Presolve, 1);  /* Aggressive presolve */
+    env->set(GRB_IntParam_Presolve, 0);  /* Off: warm-start reoptimization */
     env->set(GRB_DoubleParam_FeasibilityTol, 1e-6);
     env->set(GRB_DoubleParam_OptimalityTol, 1e-6);
     env->set(GRB_IntParam_ScaleFlag, 2);

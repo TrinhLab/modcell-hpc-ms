@@ -9,6 +9,7 @@ static void highs_apply_builtin_defaults(Highs &highs) {
     highs.setOptionValue("time_limit", 10.0);
     highs.setOptionValue("solver", "simplex");
     highs.setOptionValue("simplex_strategy", kSimplexStrategyDual);
+    highs.setOptionValue("presolve", "off");
 }
 
 HighsSolver::HighsSolver() {

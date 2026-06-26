@@ -10,6 +10,8 @@ static void cplex_apply_builtin_defaults(CPXENVptr env) {
     CPXsetintparam(env, CPX_PARAM_THREADS, 1);
     CPXsetdblparam(env, CPXPARAM_TimeLimit, 10.0);
     CPXsetintparam(env, CPX_PARAM_LPMETHOD, CPX_ALG_DUAL);
+    CPXsetintparam(env, CPX_PARAM_PREIND, CPX_OFF);  /* Off: warm-start reoptimization */
+    CPXsetintparam(env, CPX_PARAM_SCAIND, 1);        /* Equilibration scaling for metabolic LPs */
 }
 
 static void cplex_enforce_mpi_safety(CPXENVptr env) {

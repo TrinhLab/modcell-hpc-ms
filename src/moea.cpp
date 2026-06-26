@@ -7,6 +7,8 @@
 #include <ctime>
 #include <memory>
 #include <algorithm>
+#include <vector>
+#include <cstring>
 #include "utlist.h"
 #include "modcell.h"
 
@@ -33,11 +35,12 @@ void migration_cancel(MCproblem *mcp);
       free(elt); \
     };
 
-/* Globals */
-#define N_CORE_CALLS 8 /* Number of MPI messages (send and receive)*/
+/* Legacy global request arrays - replaced by packed-buffer migration (mig_send_requests, mig_recv_requests) */
+/* These are kept for backward compatibility if any external code references them, but are no longer used. */
+#define N_CORE_CALLS 8 /* Legacy: Number of MPI messages (send and receive)*/
 #define N_MODULE_CALLS 2
-MPI_Request requests[N_CORE_CALLS], requests_m[N_MODULE_CALLS];
-MPI_Status statuses[N_CORE_CALLS], statuses_m[N_MODULE_CALLS];
+static MPI_Request legacy_requests[N_CORE_CALLS], legacy_requests_m[N_MODULE_CALLS];
+static MPI_Status legacy_statuses[N_CORE_CALLS], legacy_statuses_m[N_MODULE_CALLS];
 
 /*Function definitions */
 
@@ -144,44 +147,102 @@ run_moea(MCproblem *mcp, Population *parent_population)
 
 
 
+/* Calculate packed buffer size for one Individual */
+static size_t migration_buffer_size(MCproblem *mcp)
+{
+    size_t size = mcp->n_vars * sizeof(bool);                           /* deletions */
+    if (mcp->use_modules)
+        size += mcp->n_models * mcp->n_vars * sizeof(bool);              /* modules */
+    size += mcp->n_models * sizeof(double);                            /* objectives */
+    size += mcp->n_models * sizeof(double);                            /* penalty_objectives */
+    size += sizeof(double);                                            /* crowding_distance */
+    return size;
+}
+
+/* Serialize Individual into packed buffer */
+static void serialize_individual(MCproblem *mcp, Individual *indv, std::vector<unsigned char> &buf)
+{
+    size_t offset = 0;
+    /* deletions */
+    memcpy(&buf[offset], indv->deletions, mcp->n_vars * sizeof(bool));
+    offset += mcp->n_vars * sizeof(bool);
+    /* modules */
+    if (mcp->use_modules) {
+        memcpy(&buf[offset], indv->modules, mcp->n_models * mcp->n_vars * sizeof(bool));
+        offset += mcp->n_models * mcp->n_vars * sizeof(bool);
+    }
+    /* objectives */
+    memcpy(&buf[offset], indv->objectives, mcp->n_models * sizeof(double));
+    offset += mcp->n_models * sizeof(double);
+    /* penalty_objectives */
+    memcpy(&buf[offset], indv->penalty_objectives, mcp->n_models * sizeof(double));
+    offset += mcp->n_models * sizeof(double);
+    /* crowding_distance */
+    memcpy(&buf[offset], &indv->crowding_distance, sizeof(double));
+}
+
+/* Deserialize packed buffer into Individual */
+static void deserialize_individual(MCproblem *mcp, Individual *indv, const std::vector<unsigned char> &buf)
+{
+    size_t offset = 0;
+    /* deletions */
+    memcpy(indv->deletions, &buf[offset], mcp->n_vars * sizeof(bool));
+    offset += mcp->n_vars * sizeof(bool);
+    /* modules */
+    if (mcp->use_modules) {
+        memcpy(indv->modules, &buf[offset], mcp->n_models * mcp->n_vars * sizeof(bool));
+        offset += mcp->n_models * mcp->n_vars * sizeof(bool);
+    }
+    /* objectives */
+    memcpy(indv->objectives, &buf[offset], mcp->n_models * sizeof(double));
+    offset += mcp->n_models * sizeof(double);
+    /* penalty_objectives */
+    memcpy(indv->penalty_objectives, &buf[offset], mcp->n_models * sizeof(double));
+    offset += mcp->n_models * sizeof(double);
+    /* crowding_distance */
+    memcpy(&indv->crowding_distance, &buf[offset], sizeof(double));
+}
+
+/* Packed buffer migration request tracking: one request pair per migrant */
+static std::vector<MPI_Request> mig_send_requests;
+static std::vector<MPI_Request> mig_recv_requests;
+static std::vector<std::vector<unsigned char>> mig_send_bufs;
+static std::vector<std::vector<unsigned char>> mig_recv_bufs;
+static int mig_target_pe = -1;
+
 /* Initiate asynchronous migration: post non-blocking sends of migration_size
- * individuals to a target PE and corresponding non-blocking receives from any source.
+ * individuals to a target PE and corresponding non-blocking receives from an explicit source.
  *
- * Each individual field (deletions, objectives, penalty_objectives, crowding_distance,
- * and optionally modules) is sent as a separate MPI_Isend/MPI_Irecv pair because MPI
- * cannot natively serialize C structs containing pointer fields.
- *
- * Policy notes:
- *   REPLACE_BOTTOM / REPLACE_SENT: the top-ranked individuals are sent, which assumes
- *     parent_population is already sorted by dominance rank from the previous
- *     environmental_selection() call.
- *   RANDOM: currently falls back to REPLACE_SENT behavior (see send_idx loop).
- *
- * Caution: because receives use MPI_ANY_SOURCE/MPI_ANY_TAG, a slow island can delay
- * migrations on other islands that happen to match its outstanding receives. */
+ * Uses a single packed buffer per individual (deletions, modules, objectives,
+ * penalty_objectives, crowding_distance) replacing the fragile per-field exchange.
+ * Buffers are managed in std::vectors for RAII safety. */
 void
 migration_initiate(MCproblem *mcp, Population *parent_population, Population *send_population, Population *receive_population, int *send_idx, int *receive_idx)
 {
-    int target_pe;
-    int i, tag = 10;
-    Individual *send_indv, *recv_indv;
+    int target_pe, source_pe;
+    int i;
 
-    /* Message passing topology */ // If it is not dynamic it can be determined outside of this method
+    /* Message passing topology: determine target (send) and source (recv) PEs */
     if (mcp->migration_topology == MIGRATION_TOPOLOGY_RING) {
+        /* Send to next PE in ring, receive from previous */
         if (mpi_pe == mpi_comm_size - 1)
             target_pe = 0;
         else
             target_pe = mpi_pe + 1;
+        if (mpi_pe == 0)
+            source_pe = mpi_comm_size - 1;
+        else
+            source_pe = mpi_pe - 1;
     }
     else if (mcp->migration_topology == MIGRATION_TOPOLOGY_RANDOM) {
-        /* TODO: Bug — the loop condition is inverted. `while (target_pe != mpi_pe)` exits
-         * when target_pe equals mpi_pe (self), so the island always migrates to itself.
-         * The correct condition is `while (target_pe == mpi_pe)` to keep re-drawing
-         * until a different PE is selected. */
+        /* Random target, receive from the PE that happens to send to us */
         do {
             target_pe = (int)pcg32_boundedrand(mpi_comm_size);
-        } while (target_pe != mpi_pe);
+        } while (target_pe == mpi_pe);  /* FIXED: was !=, causing self-migration */
+        source_pe = MPI_ANY_SOURCE;  /* Cannot know who will send to us in random topology */
     } else { fprintf (stderr, "error: Invalid migration topology option"); exit(-1); }
+
+    mig_target_pe = target_pe;
 
     /* Determine individuals to send and receive */
     if (mcp->migration_policy == MIGRATION_POLICY_REPLACE_SENT) {
@@ -198,66 +259,77 @@ migration_initiate(MCproblem *mcp, Population *parent_population, Population *se
     }
     else if (mcp->migration_policy == MIGRATION_POLICY_RANDOM) {
         for (i=0; i < static_cast<int>(mcp->migration_size); i++) {
-            send_idx[i] = i; (int)pcg32_boundedrand(mcp->population_size);
-            receive_idx[i] = send_idx[i];
+            send_idx[i] = (int)pcg32_boundedrand(mcp->population_size);
+            receive_idx[i] = i;  /* Receive into position i */
         }
     } else { fprintf (stderr, "error: Invalid migration policy option"); exit(-1); }
 
+    /* Prepare packed buffers and post single-message exchange per individual */
+    size_t buf_size = migration_buffer_size(mcp);
+    mig_send_bufs.resize(mcp->migration_size);
+    mig_recv_bufs.resize(mcp->migration_size);
+    mig_send_requests.resize(mcp->migration_size);
+    mig_recv_requests.resize(mcp->migration_size);
 
-    /* Message exchange */
     for (i=0; i < static_cast<int>(mcp->migration_size); i++) {
+        /* Copy source individual to send buffer population */
+        copy_individual(mcp, &(parent_population->indv[send_idx[i]]), &(send_population->indv[i]));
 
-        copy_individual(mcp,  &(parent_population->indv[send_idx[i]]), &(send_population->indv[i]));
-        send_indv = &(send_population->indv[i]);
-        recv_indv = &(receive_population->indv[i]);
+        /* Allocate packed buffers */
+        mig_send_bufs[i].resize(buf_size);
+        mig_recv_bufs[i].resize(buf_size);
 
-        /* Deletions */
-        MPI_Isend(send_indv->deletions, mcp->n_vars, MPI_INT, target_pe, tag, MPI_COMM_WORLD, &requests[0] );
-        MPI_Irecv(recv_indv->deletions, mcp->n_vars, MPI_INT, MPI_ANY_SOURCE, MPI_ANY_TAG, MPI_COMM_WORLD, &requests[1]);
-        /* Objectives */
-        MPI_Isend(send_indv->objectives, mcp->n_models, MPI_DOUBLE, target_pe, tag, MPI_COMM_WORLD, &requests[2]);
-        MPI_Irecv(recv_indv->objectives, mcp->n_models, MPI_DOUBLE, MPI_ANY_SOURCE, MPI_ANY_TAG, MPI_COMM_WORLD, &requests[3]);
-        /* Penalty_Objectives */
-        MPI_Isend(send_indv->penalty_objectives, mcp->n_models, MPI_DOUBLE, target_pe, tag, MPI_COMM_WORLD, &requests[4]);
-        MPI_Irecv(recv_indv->penalty_objectives, mcp->n_models, MPI_DOUBLE, MPI_ANY_SOURCE, MPI_ANY_TAG, MPI_COMM_WORLD, &requests[5]);
-        /* Crowding distance */
-        MPI_Isend(&(send_indv->crowding_distance), 1, MPI_DOUBLE, target_pe, tag, MPI_COMM_WORLD, &requests[6]);
-        MPI_Irecv(&(recv_indv->crowding_distance), 1, MPI_DOUBLE, MPI_ANY_SOURCE, MPI_ANY_TAG, MPI_COMM_WORLD, &requests[7]);
-        /* Module reactions */
-        if (mcp->use_modules) {
-            MPI_Isend(send_indv->modules, mcp->n_models * mcp->n_vars, MPI_INT, target_pe, tag, MPI_COMM_WORLD, &requests_m[0]);
-            MPI_Irecv(recv_indv->modules, mcp->n_models * mcp->n_vars, MPI_INT, MPI_ANY_SOURCE, MPI_ANY_TAG, MPI_COMM_WORLD, &requests_m[1]);
-        }
+        /* Serialize */
+        serialize_individual(mcp, &(send_population->indv[i]), mig_send_bufs[i]);
+
+        /* Post single packed-buffer exchange with explicit tag per individual */
+        int tag = 100 + i;  /* Unique tag per migrant to avoid message misordering */
+        MPI_Isend(mig_send_bufs[i].data(), static_cast<int>(buf_size), MPI_BYTE,
+                  target_pe, tag, MPI_COMM_WORLD, &mig_send_requests[i]);
+        MPI_Irecv(mig_recv_bufs[i].data(), static_cast<int>(buf_size), MPI_BYTE,
+                  source_pe, tag, MPI_COMM_WORLD, &mig_recv_requests[i]);
     }
 }
 
 int
 migration_status(MCproblem *mcp)
 {
-    int flag = 0;
-    int flag_m = !mcp->use_modules; /* If using modules set it to false for it to be proven true, otherwise always true */
-    MPI_Testall(N_CORE_CALLS, requests, &flag, statuses);
-    if (mcp->use_modules)
-        MPI_Testall(N_MODULE_CALLS, requests_m, &flag_m, statuses_m);
-    return flag && flag_m;
+    int flag_send = 0, flag_recv = 0;
+    if (mcp->migration_size == 0) return 1;
+    MPI_Testall(static_cast<int>(mcp->migration_size), mig_send_requests.data(), &flag_send, MPI_STATUSES_IGNORE);
+    MPI_Testall(static_cast<int>(mcp->migration_size), mig_recv_requests.data(), &flag_recv, MPI_STATUSES_IGNORE);
+    return flag_send && flag_recv;
 }
 
 void
 migration_complete(MCproblem *mcp, Population *parent_population, Population *receive_population, int *receive_idx)
 {
-        for (int i=0; i < static_cast<int>(mcp->migration_size); i++)
-            copy_individual(mcp,  &(receive_population->indv[i]), &(parent_population->indv[receive_idx[i]]));
+    /* Deserialize received buffers into receive_population, then copy to parent */
+    for (int i=0; i < static_cast<int>(mcp->migration_size); i++) {
+        deserialize_individual(mcp, &(receive_population->indv[i]), mig_recv_bufs[i]);
+        copy_individual(mcp, &(receive_population->indv[i]), &(parent_population->indv[receive_idx[i]]));
+    }
+    /* Clear migration state */
+    mig_send_bufs.clear();
+    mig_recv_bufs.clear();
+    mig_send_requests.clear();
+    mig_recv_requests.clear();
+    mig_target_pe = -1;
 }
 
 void
 migration_cancel(MCproblem *mcp)
 {
-    int i;
-    for (i=0; i < N_CORE_CALLS; i++)
-        MPI_Cancel(&requests[i]);
-    if (mcp->use_modules)
-        for (i=0; i < N_MODULE_CALLS; i++)
-            MPI_Cancel(&requests_m[i]);
+    for (size_t i=0; i < mig_send_requests.size(); i++)
+        MPI_Cancel(&mig_send_requests[i]);
+    for (size_t i=0; i < mig_recv_requests.size(); i++)
+        MPI_Cancel(&mig_recv_requests[i]);
+    /* Clear state */
+    mig_send_bufs.clear();
+    mig_recv_bufs.clear();
+    mig_send_requests.clear();
+    mig_recv_requests.clear();
+    mig_target_pe = -1;
 }
 
 

@@ -7,6 +7,16 @@ static void scip_apply_builtin_defaults(SCIP *scip) {
     SCIPsetMessagehdlrQuiet(scip, TRUE);
     SCIPsetIntParam(scip, "display/verblevel", 0);
     SCIPsetRealParam(scip, "limits/time", 10.0);
+    /* Memory limit: SCIP self-aborts gracefully instead of being OOM-killed (which cascades into MPI UCX crash) */
+    SCIPsetRealParam(scip, "limits/memory", 1500.0);
+    /* Presolve off: preserves warm-start basis for reoptimization; no presolved copy per re-solve */
+    SCIPsetIntParam(scip, "presolving/maxrounds", 0);
+    /* Separators off: no cut-pool growth (no benefit for pure-LP FBA) */
+    SCIPsetIntParam(scip, "separating/maxrounds", 0);
+    SCIPsetIntParam(scip, "separating/maxroundsroot", 0);
+    /* Dual simplex: warm-start friendly for bound-change reoptimization */
+    SCIPsetCharParam(scip, "lp/initalgorithm", 'd');
+    SCIPsetCharParam(scip, "lp/resolvealgorithm", 'd');
 }
 
 SCIPSolver::SCIPSolver() {

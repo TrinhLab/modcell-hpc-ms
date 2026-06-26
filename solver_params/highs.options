@@ -1,9 +1,9 @@
 # Modcell reoptimization profile (matches built-in defaults)
-# Dual simplex, 10 s per-LP limit
+# Dual simplex, presolve OFF (warm-start reoptimization), 10 s per-LP limit
 
 output_flag = false
 log_to_console = false
 time_limit = 10
 solver = simplex
 simplex_strategy = 2
-presolve = on
+presolve = off
