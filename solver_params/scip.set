@@ -1,5 +1,19 @@
 # Modcell reoptimization profile (matches built-in defaults)
-# Silent, 10 s per-LP limit
+# Silent, 10 s per-LP limit, memory-capped, warm-start friendly
 
 display/verblevel = 0
 limits/time = 10
+
+# Memory limit (MiB): SCIP self-aborts gracefully instead of OOM-kill cascading into MPI UCX crash
+limits/memory = 1500
+
+# Presolve off: preserves warm-start basis for reoptimization; no presolved copy per re-solve
+presolving/maxrounds = 0
+
+# Separators off: no cut-pool growth (no benefit for pure-LP FBA)
+separating/maxrounds = 0
+separating/maxroundsroot = 0
+
+# Dual simplex: warm-start friendly for bound-change reoptimization
+lp/initalgorithm = d
+lp/resolvealgorithm = d
