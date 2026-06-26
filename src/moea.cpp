@@ -209,6 +209,19 @@ static std::vector<MPI_Request> mig_recv_requests;
 static std::vector<std::vector<unsigned char>> mig_send_bufs;
 static std::vector<std::vector<unsigned char>> mig_recv_bufs;
 static int mig_target_pe = -1;
+static int migration_active = 0;  /* Re-entry protection: prevents initiate() while migration in progress */
+
+/* MPI error checking helper: abort on MPI failure to prevent silent corruption */
+static void check_mpi_error(int err, const char* func, int pe)
+{
+    if (err != MPI_SUCCESS) {
+        char err_str[MPI_MAX_ERROR_STRING];
+        int err_len;
+        MPI_Error_string(err, err_str, &err_len);
+        fprintf(stderr, "PE %d: MPI error in %s: %s\n", pe, func, err_str);
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+}
 
 /* Initiate asynchronous migration: post non-blocking sends of migration_size
  * individuals to a target PE and corresponding non-blocking receives from an explicit source.
@@ -221,6 +234,13 @@ migration_initiate(MCproblem *mcp, Population *parent_population, Population *se
 {
     int target_pe, source_pe;
     int i;
+
+    /* Re-entry protection: prevent initiate while previous migration still active */
+    if (migration_active) {
+        fprintf(stderr, "PE %d: Error: migration_initiate called with active migration\n", mpi_pe);
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+    migration_active = 1;
 
     /* Message passing topology: determine target (send) and source (recv) PEs */
     if (mcp->migration_topology == MIGRATION_TOPOLOGY_RING) {
@@ -284,10 +304,13 @@ migration_initiate(MCproblem *mcp, Population *parent_population, Population *se
 
         /* Post single packed-buffer exchange with explicit tag per individual */
         int tag = 100 + i;  /* Unique tag per migrant to avoid message misordering */
-        MPI_Isend(mig_send_bufs[i].data(), static_cast<int>(buf_size), MPI_BYTE,
-                  target_pe, tag, MPI_COMM_WORLD, &mig_send_requests[i]);
-        MPI_Irecv(mig_recv_bufs[i].data(), static_cast<int>(buf_size), MPI_BYTE,
-                  source_pe, tag, MPI_COMM_WORLD, &mig_recv_requests[i]);
+        int err;
+        err = MPI_Isend(mig_send_bufs[i].data(), static_cast<int>(buf_size), MPI_BYTE,
+                        target_pe, tag, MPI_COMM_WORLD, &mig_send_requests[i]);
+        check_mpi_error(err, "MPI_Isend", mpi_pe);
+        err = MPI_Irecv(mig_recv_bufs[i].data(), static_cast<int>(buf_size), MPI_BYTE,
+                        source_pe, tag, MPI_COMM_WORLD, &mig_recv_requests[i]);
+        check_mpi_error(err, "MPI_Irecv", mpi_pe);
     }
 }
 
@@ -295,9 +318,12 @@ int
 migration_status(MCproblem *mcp)
 {
     int flag_send = 0, flag_recv = 0;
+    int err;
     if (mcp->migration_size == 0) return 1;
-    MPI_Testall(static_cast<int>(mcp->migration_size), mig_send_requests.data(), &flag_send, MPI_STATUSES_IGNORE);
-    MPI_Testall(static_cast<int>(mcp->migration_size), mig_recv_requests.data(), &flag_recv, MPI_STATUSES_IGNORE);
+    err = MPI_Testall(static_cast<int>(mcp->migration_size), mig_send_requests.data(), &flag_send, MPI_STATUSES_IGNORE);
+    check_mpi_error(err, "MPI_Testall (send)", mpi_pe);
+    err = MPI_Testall(static_cast<int>(mcp->migration_size), mig_recv_requests.data(), &flag_recv, MPI_STATUSES_IGNORE);
+    check_mpi_error(err, "MPI_Testall (recv)", mpi_pe);
     return flag_send && flag_recv;
 }
 
@@ -315,21 +341,28 @@ migration_complete(MCproblem *mcp, Population *parent_population, Population *re
     mig_send_requests.clear();
     mig_recv_requests.clear();
     mig_target_pe = -1;
+    migration_active = 0;
 }
 
 void
 migration_cancel(MCproblem *mcp)
 {
-    for (size_t i=0; i < mig_send_requests.size(); i++)
-        MPI_Cancel(&mig_send_requests[i]);
-    for (size_t i=0; i < mig_recv_requests.size(); i++)
-        MPI_Cancel(&mig_recv_requests[i]);
+    int err;
+    for (size_t i=0; i < mig_send_requests.size(); i++) {
+        err = MPI_Cancel(&mig_send_requests[i]);
+        check_mpi_error(err, "MPI_Cancel (send)", mpi_pe);
+    }
+    for (size_t i=0; i < mig_recv_requests.size(); i++) {
+        err = MPI_Cancel(&mig_recv_requests[i]);
+        check_mpi_error(err, "MPI_Cancel (recv)", mpi_pe);
+    }
     /* Clear state */
     mig_send_bufs.clear();
     mig_recv_bufs.clear();
     mig_send_requests.clear();
     mig_recv_requests.clear();
     mig_target_pe = -1;
+    migration_active = 0;
 }
 
 
