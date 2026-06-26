@@ -3,17 +3,18 @@
 #include <cstdlib>
 #include <algorithm>
 #include <memory>
+#include <vector>
 #include "modcell.h"
 
-void allocate_population(MCproblem *mcp,  Population *pop, size_t pop_size);
-void allocate_individual(MCproblem *mcp,  Individual *indv);
+void allocate_population(MCproblem *mcp, Population *pop, size_t pop_size);
+void allocate_individual(MCproblem *mcp, Individual *indv);
 void free_population(MCproblem *mcp, Population *pop);
 void free_individual(MCproblem *mcp, Individual *indv);
 
 void set_random_population(MCproblem *mcp, Population *pop);
-void set_random_individual(MCproblem *mcp,  Individual *indv);
+void set_random_individual(MCproblem *mcp, Individual *indv);
 void set_blank_population(MCproblem *mcp, Population *pop);
-void set_blank_individual(MCproblem *mcp,  Individual *indv);
+void set_blank_individual(MCproblem *mcp, Individual *indv);
 
 /* Allocate all sub-arrays inside an MCproblem for n_models production networks
  * and n_vars candidate reactions.  Must be called before using any other MCproblem
@@ -25,18 +26,19 @@ allocate_MCproblem(MCproblem *mcp, unsigned int n_models, size_t n_vars)
     mcp->n_models = n_models;
     mcp->n_vars = n_vars;
 
-    mcp->individual2id = static_cast<char**>(malloc(n_vars * sizeof *mcp->individual2id));
-    mcp->model_names = static_cast<char**>(malloc(n_models * sizeof *mcp->model_names));
+    /* Resize vectors - RAII handles memory management */
+    mcp->individual2id.resize(n_vars);
+    mcp->model_names.resize(n_models);
 
-    LPproblem *lp;
-    mcp->lps = static_cast<LPproblem*>(malloc(n_models * sizeof(LPproblem)));
-    for (int k=0; k < static_cast<int>(n_models); k++) {
-        lp = &(mcp->lps[k]);
+    /* Resize LPproblem vector and initialize each */
+    mcp->lps.resize(n_models);
+    for (int k = 0; k < static_cast<int>(n_models); k++) {
+        LPproblem *lp = &(mcp->lps[k]);
         lp->solver = solver_create_problem();
-        lp->cand_col_idx = static_cast<int*>(malloc(n_vars * sizeof(*lp->cand_col_idx)));
-        lp->cand_og_lb = static_cast<double*>(malloc(n_vars * sizeof(*lp->cand_og_lb)));
-        lp->cand_og_ub = static_cast<double*>(malloc(n_vars * sizeof(*lp->cand_og_ub)));
-        lp->cand_col_type = static_cast<int*>(malloc(n_vars * sizeof(*lp->cand_col_type)));
+        lp->cand_col_idx.resize(n_vars);
+        lp->cand_og_lb.resize(n_vars);
+        lp->cand_og_ub.resize(n_vars);
+        lp->cand_col_type.resize(n_vars);
     }
 }
 
@@ -44,54 +46,58 @@ allocate_MCproblem(MCproblem *mcp, unsigned int n_models, size_t n_vars)
 /* Allocate a population of pop_size individuals.  pop->size is set to pop_size and
  * each Individual is allocated via allocate_individual(). */
 void
-allocate_population(MCproblem *mcp,  Population *pop, size_t pop_size)
+allocate_population(MCproblem *mcp, Population *pop, size_t pop_size)
 {
-    pop->size = pop_size;
-    pop->indv = static_cast<Individual*>(malloc(pop->size*sizeof(Individual)));
-    for (int i=0; i < static_cast<int>(pop->size); i++)
+    /* Resize the vector - automatically constructs pop_size Individuals */
+    pop->indv.resize(pop_size);
+    
+    /* Resize each Individual's internal vectors */
+    for (size_t i = 0; i < pop_size; i++)
         allocate_individual(mcp, &(pop->indv[i]));
 }
 
 void
-allocate_individual(MCproblem *mcp,  Individual *indv)
+allocate_individual(MCproblem *mcp, Individual *indv)
 {
-    indv->deletions = static_cast<bool*>(malloc(mcp->n_vars * sizeof(indv->deletions)));
+    indv->deletions.resize(mcp->n_vars);
     if (mcp->use_modules)
-        indv->modules = static_cast<bool*>(malloc(mcp->n_models * mcp->n_vars * sizeof(indv->modules)));
-    indv->objectives = static_cast<double*>(malloc(mcp->n_models * sizeof(indv->objectives)));
-    indv->penalty_objectives = static_cast<double*>(malloc(mcp->n_models * sizeof(indv->penalty_objectives)));
+        indv->modules.resize(mcp->n_models * mcp->n_vars);
+    indv->objectives.resize(mcp->n_models);
+    indv->penalty_objectives.resize(mcp->n_models);
 }
 
 
+/* Free a population - now empty since vectors auto-destruct via RAII.
+ * Kept for API compatibility. */
 void
 free_population(MCproblem *mcp, Population *pop)
 {
-    for (int i=0; i < static_cast<int>(pop->size); i++)
-        free_individual(mcp, &(pop->indv[i]));
-    free(pop->indv);
+    /* Vectors automatically release memory when pop goes out of scope */
+    (void)mcp; /* unused parameter */
+    (void)pop;
 }
 
 
+/* Free an individual - now empty since vectors auto-destruct via RAII.
+ * Kept for API compatibility. */
 void
 free_individual(MCproblem *mcp, Individual *indv)
 {
-    free(indv->deletions);
-    if (mcp->use_modules)
-        free(indv->modules);
-    free(indv->objectives);
-    free(indv->penalty_objectives);
+    /* Vectors automatically release memory when indv goes out of scope */
+    (void)mcp; /* unused parameter */
+    (void)indv;
 }
 
 
 /* Sets individual variables randomly while  meeting constraints  */
 void
-set_random_individual(MCproblem *mcp,  Individual *indv)
+set_random_individual(MCproblem *mcp, Individual *indv)
 {
-    int i,k;
+    int i, k;
     std::unique_ptr<int[]> deleted_rxns(new int[mcp->alpha]);
 
     /* init deletions - use std::fill for better performance */
-    std::fill(indv->deletions, indv->deletions + mcp->n_vars, !DELETED_RXN);
+    std::fill(indv->deletions.begin(), indv->deletions.end(), !DELETED_RXN);
     for (i = 0; i < static_cast<int>(mcp->alpha); i++) {
         deleted_rxns[i] = static_cast<int>(pcg32_boundedrand(mcp->n_vars));
         indv->deletions[deleted_rxns[i]] = DELETED_RXN;
@@ -102,12 +108,12 @@ set_random_individual(MCproblem *mcp,  Individual *indv)
      * to better convergence; the MOEA can add more modules through mutation. */
     if (mcp->use_modules) {
         // Initialize all modules to !MODULE_RXN in one operation
-        std::fill(indv->modules, indv->modules + mcp->n_models * mcp->n_vars, !MODULE_RXN);
+        std::fill(indv->modules.begin(), indv->modules.end(), !MODULE_RXN);
         // Set one module reaction per model
         for (k = 0; k < static_cast<int>(mcp->n_models); k++) {
-            indv->modules[k*mcp->n_vars + deleted_rxns[static_cast<int>(pcg32_boundedrand(mcp->alpha))]] = MODULE_RXN;
+            indv->modules[k * mcp->n_vars + deleted_rxns[static_cast<int>(pcg32_boundedrand(mcp->alpha))]] = MODULE_RXN;
         }
-     }
+    }
     calculate_objectives(mcp, indv);
 }
 
@@ -116,15 +122,15 @@ set_random_individual(MCproblem *mcp,  Individual *indv)
  * are filled (e.g., offspring before crossover/mutation, or MPI receive buffers
  * before migration completes). */
 void
-set_blank_individual(MCproblem *mcp,  Individual *indv)
+set_blank_individual(MCproblem *mcp, Individual *indv)
 {
     int k;
     /* init deletions - use std::fill for better performance */
-    std::fill(indv->deletions, indv->deletions + mcp->n_vars, !DELETED_RXN);
+    std::fill(indv->deletions.begin(), indv->deletions.end(), !DELETED_RXN);
     /* init modules */
     if (mcp->use_modules) {
-        std::fill(indv->modules, indv->modules + mcp->n_models * mcp->n_vars, !MODULE_RXN);
-     }
+        std::fill(indv->modules.begin(), indv->modules.end(), !MODULE_RXN);
+    }
     for (k = 0; k < static_cast<int>(mcp->n_models); k++) {
         indv->objectives[k] = UNKNOWN_OBJ;
         indv->penalty_objectives[k] = UNKNOWN_OBJ;
@@ -135,13 +141,13 @@ set_blank_individual(MCproblem *mcp,  Individual *indv)
 void
 set_random_population(MCproblem *mcp, Population *pop)
 {
-    for (int i=0; i < static_cast<int>(pop->size); i++)
+    for (size_t i = 0; i < pop->indv.size(); i++)
         set_random_individual(mcp, &(pop->indv[i]));
 }
 
 void
 set_blank_population(MCproblem *mcp, Population *pop)
 {
-    for (int i=0; i < static_cast<int>(pop->size); i++)
+    for (size_t i = 0; i < pop->indv.size(); i++)
         set_blank_individual(mcp, &(pop->indv[i]));
 }

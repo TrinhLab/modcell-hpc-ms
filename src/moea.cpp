@@ -12,7 +12,7 @@
 #include "utlist.h"
 #include "modcell.h"
 
-void run_moea(MCproblem *mcp, Population *parent_population);
+void run_moea(MCproblem *mcp, Population *initial_population);
 void selection_and_variation(MCproblem *mcp, Population *core_population, Population *offspring_population);
 void evaluate_population(MCproblem *mcp, Population *population);
 void environmental_selection(MCproblem *mcp, Population *parent_population, Population *offspring_population, Population *combined_population);
@@ -35,13 +35,6 @@ void migration_cancel(MCproblem *mcp);
       free(elt); \
     };
 
-/* Legacy global request arrays - replaced by packed-buffer migration (mig_send_requests, mig_recv_requests) */
-/* These are kept for backward compatibility if any external code references them, but are no longer used. */
-#define N_CORE_CALLS 8 /* Legacy: Number of MPI messages (send and receive)*/
-#define N_MODULE_CALLS 2
-static MPI_Request legacy_requests[N_CORE_CALLS], legacy_requests_m[N_MODULE_CALLS];
-static MPI_Status legacy_statuses[N_CORE_CALLS], legacy_statuses_m[N_MODULE_CALLS];
-
 /*Function definitions */
 
 /* Main NSGA-II evolutionary loop.  Each generation:
@@ -53,17 +46,17 @@ static MPI_Status legacy_statuses[N_CORE_CALLS], legacy_statuses_m[N_MODULE_CALL
  *
  * Terminates when max_run_time (wall clock) or n_generations is exceeded.
  * Note: the combined population (parent \u222a offspring) is fully allocated and copied
- * rather than represented via index indirection \u2014 simple but uses 2\u00d7 population memory. */
+ * rather than represented via index indirection — simple but uses 2× population memory. */
 void
 run_moea(MCproblem *mcp, Population *parent_population)
 {
-    Population *offspring_population = static_cast<Population*>(malloc(sizeof(Population)));
-    Population *combined_population = static_cast<Population*>(malloc(sizeof(Population)));
+    Population *offspring_population = new Population(mcp->population_size);
+    Population *combined_population = new Population(2*mcp->population_size);
     allocate_population(mcp, offspring_population, mcp->population_size);
     allocate_population(mcp, combined_population, 2*mcp->population_size);
 
-    Population *send_population = static_cast<Population*>(malloc(sizeof(Population)));
-    Population *receive_population = static_cast<Population*>(malloc(sizeof(Population)));
+    Population *send_population = new Population(mcp->migration_size);
+    Population *receive_population = new Population(mcp->migration_size);
     allocate_population(mcp, send_population, mcp->migration_size);
     allocate_population(mcp, receive_population, mcp->migration_size);
     // Use unique_ptr for automatic memory management - prevents leaks
@@ -142,6 +135,10 @@ run_moea(MCproblem *mcp, Population *parent_population)
     free_population(mcp, combined_population);
     free_population(mcp, send_population);
     free_population(mcp, receive_population);
+    delete offspring_population;
+    delete combined_population;
+    delete send_population;
+    delete receive_population;
     // send_idx and receive_idx automatically freed by unique_ptr
 }
 
@@ -150,32 +147,48 @@ run_moea(MCproblem *mcp, Population *parent_population)
 /* Calculate packed buffer size for one Individual */
 static size_t migration_buffer_size(MCproblem *mcp)
 {
-    size_t size = mcp->n_vars * sizeof(bool);                           /* deletions */
+    size_t size = mcp->n_vars;                           /* deletions - 1 byte per bool */
     if (mcp->use_modules)
-        size += mcp->n_models * mcp->n_vars * sizeof(bool);              /* modules */
+        size += mcp->n_models * mcp->n_vars;              /* modules - 1 byte per bool */
     size += mcp->n_models * sizeof(double);                            /* objectives */
     size += mcp->n_models * sizeof(double);                            /* penalty_objectives */
     size += sizeof(double);                                            /* crowding_distance */
     return size;
 }
 
+/* Helper to pack vector<bool> into byte buffer */
+static void pack_bool_vector(const std::vector<bool> &vec, unsigned char *dest, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        dest[i] = vec[i] ? 1 : 0;
+    }
+}
+
+/* Helper to unpack byte buffer into vector<bool> */
+static void unpack_bool_vector(std::vector<bool> &vec, const unsigned char *src, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        vec[i] = (src[i] != 0);
+    }
+}
+
 /* Serialize Individual into packed buffer */
 static void serialize_individual(MCproblem *mcp, Individual *indv, std::vector<unsigned char> &buf)
 {
     size_t offset = 0;
-    /* deletions */
-    memcpy(&buf[offset], indv->deletions, mcp->n_vars * sizeof(bool));
-    offset += mcp->n_vars * sizeof(bool);
+    /* deletions - pack bool vector byte by byte */
+    pack_bool_vector(indv->deletions, &buf[offset], mcp->n_vars);
+    offset += mcp->n_vars;
     /* modules */
     if (mcp->use_modules) {
-        memcpy(&buf[offset], indv->modules, mcp->n_models * mcp->n_vars * sizeof(bool));
-        offset += mcp->n_models * mcp->n_vars * sizeof(bool);
+        pack_bool_vector(indv->modules, &buf[offset], mcp->n_models * mcp->n_vars);
+        offset += mcp->n_models * mcp->n_vars;
     }
     /* objectives */
-    memcpy(&buf[offset], indv->objectives, mcp->n_models * sizeof(double));
+    memcpy(&buf[offset], indv->objectives.data(), mcp->n_models * sizeof(double));
     offset += mcp->n_models * sizeof(double);
     /* penalty_objectives */
-    memcpy(&buf[offset], indv->penalty_objectives, mcp->n_models * sizeof(double));
+    memcpy(&buf[offset], indv->penalty_objectives.data(), mcp->n_models * sizeof(double));
     offset += mcp->n_models * sizeof(double);
     /* crowding_distance */
     memcpy(&buf[offset], &indv->crowding_distance, sizeof(double));
@@ -185,19 +198,19 @@ static void serialize_individual(MCproblem *mcp, Individual *indv, std::vector<u
 static void deserialize_individual(MCproblem *mcp, Individual *indv, const std::vector<unsigned char> &buf)
 {
     size_t offset = 0;
-    /* deletions */
-    memcpy(indv->deletions, &buf[offset], mcp->n_vars * sizeof(bool));
-    offset += mcp->n_vars * sizeof(bool);
+    /* deletions - unpack byte by byte into bool vector */
+    unpack_bool_vector(indv->deletions, &buf[offset], mcp->n_vars);
+    offset += mcp->n_vars;
     /* modules */
     if (mcp->use_modules) {
-        memcpy(indv->modules, &buf[offset], mcp->n_models * mcp->n_vars * sizeof(bool));
-        offset += mcp->n_models * mcp->n_vars * sizeof(bool);
+        unpack_bool_vector(indv->modules, &buf[offset], mcp->n_models * mcp->n_vars);
+        offset += mcp->n_models * mcp->n_vars;
     }
     /* objectives */
-    memcpy(indv->objectives, &buf[offset], mcp->n_models * sizeof(double));
+    memcpy(indv->objectives.data(), &buf[offset], mcp->n_models * sizeof(double));
     offset += mcp->n_models * sizeof(double);
     /* penalty_objectives */
-    memcpy(indv->penalty_objectives, &buf[offset], mcp->n_models * sizeof(double));
+    memcpy(indv->penalty_objectives.data(), &buf[offset], mcp->n_models * sizeof(double));
     offset += mcp->n_models * sizeof(double);
     /* crowding_distance */
     memcpy(&indv->crowding_distance, &buf[offset], sizeof(double));
@@ -293,7 +306,7 @@ migration_initiate(MCproblem *mcp, Population *parent_population, Population *se
 
     for (i=0; i < static_cast<int>(mcp->migration_size); i++) {
         /* Copy source individual to send buffer population */
-        copy_individual(mcp, &(parent_population->indv[send_idx[i]]), &(send_population->indv[i]));
+        copy_individual(&(parent_population->indv[send_idx[i]]), &(send_population->indv[i]));
 
         /* Allocate packed buffers */
         mig_send_bufs[i].resize(buf_size);
@@ -330,10 +343,11 @@ migration_status(MCproblem *mcp)
 void
 migration_complete(MCproblem *mcp, Population *parent_population, Population *receive_population, int *receive_idx)
 {
-    /* Deserialize received buffers into receive_population, then copy to parent */
+    /* Deserialize received buffers into receive_population, then swap to parent */
     for (int i=0; i < static_cast<int>(mcp->migration_size); i++) {
         deserialize_individual(mcp, &(receive_population->indv[i]), mig_recv_bufs[i]);
-        copy_individual(mcp, &(receive_population->indv[i]), &(parent_population->indv[receive_idx[i]]));
+        /* Use swap (O(1)) instead of copy (O(N)) since receive buffer can be discarded */
+        swap_individual(&(receive_population->indv[i]), &(parent_population->indv[receive_idx[i]]));
     }
     /* Clear migration state */
     mig_send_bufs.clear();
@@ -422,7 +436,7 @@ tournament_k2(MCproblem *mcp, Individual *indv1, Individual *indv2)
 void
 evaluate_population(MCproblem *mcp, Population *population)
 {
-    for (int i=0; i < static_cast<int>(mcp->population_size); i++)
+    for (size_t i=0; i < mcp->population_size; i++)
         calculate_objectives(mcp, &(population->indv[i]));
 }
 
@@ -442,16 +456,16 @@ evaluate_population(MCproblem *mcp, Population *population)
 void
 environmental_selection(MCproblem *mcp, Population *parent_pop, Population *offspring_pop, Population *combined_pop)
 {
-    combine_populations(mcp, parent_pop, offspring_pop, combined_pop);
+    combine_populations(parent_pop, offspring_pop, combined_pop);
 
     int i, it1, it2, domflag, is_fi_empty;
-    std::unique_ptr<int[]> domination_count(new int[combined_pop->size]());  /* keeps domination count (np, nq) of each individual */
+    std::unique_ptr<int[]> domination_count(new int[combined_pop->size()]());  /* keeps domination count (np, nq) of each individual */
     Individual *p = nullptr, *q = nullptr;
     item *head_sp = nullptr, *head_fi = nullptr, *head_f_next=nullptr, *node, *tmp, *elt, *ref, *elt_p, *elt_q;
     unsigned int individuals_added = 0, fi_size = 0;
 
-    for (it1=0; it1 < static_cast<int>(combined_pop->size); it1++) {
-        for (it2=0; it2 < static_cast<int>(combined_pop->size); it2++) {
+    for (it1=0; it1 < static_cast<int>(combined_pop->size()); it1++) {
+        for (it2=0; it2 < static_cast<int>(combined_pop->size()); it2++) {
             p = &(combined_pop->indv[it1]);
             q = &(combined_pop->indv[it2]);
 
@@ -474,7 +488,7 @@ environmental_selection(MCproblem *mcp, Population *parent_pop, Population *offs
     }
 
     add_individuals(mcp, combined_pop, parent_pop, head_fi, fi_size, &individuals_added);
-    if(individuals_added == parent_pop->size)
+    if(individuals_added == parent_pop->size())
         goto cleanup;
 
     i = 1; /* Fornt N. */
@@ -510,7 +524,7 @@ environmental_selection(MCproblem *mcp, Population *parent_pop, Population *offs
         }
 
         add_individuals(mcp, combined_pop, parent_pop, head_fi, fi_size, &individuals_added);
-        if(individuals_added == parent_pop->size)
+        if(individuals_added == parent_pop->size())
             goto cleanup;
     }
 
@@ -562,7 +576,7 @@ sortcrowding(item *a, item *b)
 void
 add_individuals(MCproblem *mcp, Population *combined_pop, Population *parent_pop, item *head_fi_og, unsigned int fi_size, unsigned int *individuals_added)
 {
-    assert(*individuals_added < parent_pop->size);
+    assert(*individuals_added < parent_pop->size());
 
     item *head_fi = nullptr, *elt, *node, *tmp;
 
@@ -577,7 +591,7 @@ add_individuals(MCproblem *mcp, Population *combined_pop, Population *parent_pop
 
     /* If fi size is above what is needed to fill the pop calculate crowding distance and sort fi by it*/
 
-    if (fi_size > (parent_pop->size - *individuals_added)) {
+    if (fi_size > (parent_pop->size() - *individuals_added)) {
         item  *elt, *tail_fi;
         int it;
         double fm_max, fm_min;
@@ -620,9 +634,9 @@ add_individuals(MCproblem *mcp, Population *combined_pop, Population *parent_pop
     }
 
     DL_FOREACH(head_fi, elt_p) {
-        copy_individual(mcp,  &(combined_pop->indv[elt_p->index]), &(parent_pop->indv[*individuals_added]));
+        copy_individual(&(combined_pop->indv[elt_p->index]), &(parent_pop->indv[*individuals_added]));
         *(individuals_added) +=  1;
-        if (*individuals_added == parent_pop->size)
+        if (*individuals_added == parent_pop->size())
             return;
     }
 
@@ -634,7 +648,7 @@ add_individuals(MCproblem *mcp, Population *combined_pop, Population *parent_pop
 void
 set_inf_crowding(MCproblem *mcp, Population *population)
 {
-    for (int i=0; i < static_cast<int>(mcp->population_size); i++){
+    for (size_t i=0; i < mcp->population_size; i++){
         population->indv[i].crowding_distance = INF;
     }
 }

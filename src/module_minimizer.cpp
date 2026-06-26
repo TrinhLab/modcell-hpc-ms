@@ -14,17 +14,18 @@ void minimize_mr_indv(MCproblem *mcp, Individual *indv, Individual *tindv);
 void
 minimize_mr(MCproblem *mcp, Population *parent_population)
 {
-    Population *test_population = static_cast<Population*>(malloc(sizeof(Population)));
+    Population *test_population = new Population();
     allocate_population(mcp, test_population, mcp->population_size);
 
     for (int i=0; i < static_cast<int>(mcp->population_size); i++) {
         calculate_objectives(mcp, &(parent_population->indv[i])); /* Determine objectives for individual, since these are not parsed from .pop file */
-        copy_individual(mcp, &(parent_population->indv[i]), &(test_population->indv[i]));
+        copy_individual(&(parent_population->indv[i]), &(test_population->indv[i]));
         if (mcp->verbose) printf("Individual:%d\t",i);
         minimize_mr_indv(mcp, &(parent_population->indv[i]), &(test_population->indv[i]));
     }
 
     free_population(mcp, test_population);
+    delete test_population;
 }
 
 /* Minimize modules of an individual

@@ -14,8 +14,9 @@
 #include <memory>
 #include "modcell.h"
 
-void copy_individual(MCproblem *mcp, Individual *indv_source, Individual *indv_dest);
-void combine_populations(MCproblem *mcp, Population *pop1, Population *pop2, Population *combined_pop);
+void copy_individual(Individual *indv_source, Individual *indv_dest);
+void swap_individual(Individual *indv_a, Individual *indv_b);
+void combine_populations(Population *pop1, Population *pop2, Population *combined_pop);
 int find_domination(MCproblem *mcp, Individual *indv_a, Individual *indv_b);
 void crossover(MCproblem *mcp, Individual *parent1, Individual *parent2, Individual *child1, Individual *child2);
 void mutation(MCproblem *mcp, Individual *indv);
@@ -32,47 +33,62 @@ void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bo
  * used in each module, the objectives and penalty objectives of each model,
  * and the rank and crowding distance of the individual.
  *
- * @param mcp The problem structure.
+ * With std::vector members, this is a simple assignment (vectors handle their own size).
+ *
  * @param indv_source The individual to copy from.
  * @param indv_dest The individual to copy to.
  */
 void
-copy_individual(MCproblem *mcp, Individual *indv_source, Individual *indv_dest)
+copy_individual(Individual *indv_source, Individual *indv_dest)
 {
-    // Use std::copy for better performance (enables SIMD optimization)
-    std::copy(indv_source->deletions, indv_source->deletions + mcp->n_vars, indv_dest->deletions);
-
-    if (mcp->use_modules) {
-        // Copy all modules in one operation for better cache performance
-        std::copy(indv_source->modules, indv_source->modules + mcp->n_models * mcp->n_vars, 
-                  indv_dest->modules);
-    }
-
-    // Copy objectives and penalty_objectives using std::copy
-    std::copy(indv_source->objectives, indv_source->objectives + mcp->n_models, 
-              indv_dest->objectives);
-    std::copy(indv_source->penalty_objectives, indv_source->penalty_objectives + mcp->n_models, 
-              indv_dest->penalty_objectives);
+    // Vector assignment handles copying all elements and sizes automatically
+    indv_dest->deletions = indv_source->deletions;
+    indv_dest->modules = indv_source->modules;
+    indv_dest->objectives = indv_source->objectives;
+    indv_dest->penalty_objectives = indv_source->penalty_objectives;
     
     indv_dest->rank = indv_source->rank;
     indv_dest->crowding_distance = indv_source->crowding_distance;
 }
 
+
+/**
+ * Swap two individuals in O(1) time using move semantics.
+ * This is used during migration to avoid deep copying when the source buffer
+ * can be discarded.
+ *
+ * @param indv_a First individual to swap.
+ * @param indv_b Second individual to swap.
+ */
+void
+swap_individual(Individual *indv_a, Individual *indv_b)
+{
+    using std::swap;
+    
+    swap(indv_a->deletions, indv_b->deletions);
+    swap(indv_a->modules, indv_b->modules);
+    swap(indv_a->objectives, indv_b->objectives);
+    swap(indv_a->penalty_objectives, indv_b->penalty_objectives);
+    swap(indv_a->rank, indv_b->rank);
+    swap(indv_a->crowding_distance, indv_b->crowding_distance);
+}
+
+
 /* Concatenate pop1 (parent) and pop2 (offspring) into combined_pop (pop1 first).
  * combined_pop must be pre-allocated with size == pop1->size + pop2->size.
  * Used in environmental_selection() before non-dominated sorting. */
 void
-combine_populations(MCproblem *mcp, Population *pop1, Population *pop2, Population *combined_pop)
+combine_populations(Population *pop1, Population *pop2, Population *combined_pop)
 {
-    assert(pop1->size == combined_pop->size/2);
-    assert(pop2->size == combined_pop->size/2);
+    assert(pop1->size() == combined_pop->size()/2);
+    assert(pop2->size() == combined_pop->size()/2);
 
-    int i, it;
+    size_t it, i;
 
-    for (it=0, i=0; i < static_cast<int>(pop1->size); i++, it++)
-        copy_individual(mcp, &(pop1->indv[i]), &(combined_pop->indv[it]));
-    for (i=0; i < static_cast<int>(pop2->size); i++, it++)
-        copy_individual(mcp, &(pop2->indv[i]), &(combined_pop->indv[it]));
+    for (it=0, i=0; i < pop1->size(); i++, it++)
+        copy_individual(&(pop1->indv[i]), &(combined_pop->indv[it]));
+    for (i=0; i < pop2->size(); i++, it++)
+        copy_individual(&(pop2->indv[i]), &(combined_pop->indv[it]));
 }
 
 /* Pareto dominance check (all objectives are maximized).
@@ -89,7 +105,7 @@ find_domination(MCproblem *mcp, Individual *indv_a, Individual *indv_b)
     int a_dominates_b = 1;
     int b_dominates_a = 1;
 
-    for (int i=0; i < static_cast<int>(mcp->n_models); i++){
+    for (size_t i=0; i < mcp->n_models; i++){
         if(indv_a->penalty_objectives[i] > indv_b->penalty_objectives[i])
             b_dominates_a = 0; // can stop if a_dominates_b==0
         if(indv_b->penalty_objectives[i] > indv_a->penalty_objectives[i])
@@ -112,7 +128,7 @@ inline void copy_genes_same_parent(MCproblem *mcp, Individual *parent1, Individu
     child1->deletions[j] = parent1->deletions[j];
     child2->deletions[j] = parent2->deletions[j];
     if (mcp->use_modules) {
-        for (int k = 0; k < static_cast<int>(mcp->n_models); k++) {
+        for (size_t k = 0; k < mcp->n_models; k++) {
             child1->modules[k*mcp->n_vars + j] = parent1->modules[k*mcp->n_vars + j];
             child2->modules[k*mcp->n_vars + j] = parent2->modules[k*mcp->n_vars + j];
         }
@@ -322,7 +338,7 @@ void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bo
 	    solver_set_col_bnds(lp->solver, lp->cand_col_idx[j], BOUND_FIXED, 0, 0);
 
     /* Check if sGCP objective is requested and required data is available */
-    bool use_sgcp = (strcmp(mcp->objective_type, "sgcp") == 0 || strcmp(mcp->objective_type, "sGCP") == 0) 
+    bool use_sgcp = (mcp->objective_type == "sgcp" || mcp->objective_type == "sGCP")
                     && lp->max_prod_non_growth > 0 && lp->bio_col_idx > 0;
 
     if (use_sgcp) {

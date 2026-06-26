@@ -202,7 +202,7 @@ void
 load_parameters(MCproblem *mcp, struct arguments *arguments)
 {
     mcp->verbose = arguments->verbose;
-    strcpy(mcp->objective_type, arguments->objective_type);
+    mcp->objective_type = arguments->objective_type;
     mcp->alpha = arguments->alpha;
     mcp->beta = arguments->beta;
     mcp->seed = arguments->seed;
@@ -247,7 +247,7 @@ read_problem(const char *problem_dir_path)
 
     /* Read deletion candidate names */
     for (j=0; j < static_cast<int>(mcp.n_vars); j++)
-        mcp.individual2id[j] = strdup(cand_file.array[j]);
+        mcp.individual2id[j] = std::string(cand_file.array[j]);
     free_charlist(cand_file);
 
     #if MIN_LOG
@@ -267,7 +267,7 @@ read_problem(const char *problem_dir_path)
     for (i=0; i < static_cast<int>(pd.n); i++) {
         if(is_extension(pd.array[i], "mps")) {
             char *model_name = remove_file_extension(pd.array[i]);
-            mcp.model_names[k] = strdup(model_name);
+            mcp.model_names[k] = std::string(model_name);
 
             set_full_path(prob_path, problem_dir_path, pd.array[i]);
 
@@ -298,9 +298,9 @@ read_problem(const char *problem_dir_path)
 
         solver_create_index(lp->solver);
         for(j=0; j < static_cast<int>(mcp.n_vars); j++) {
-            col_idx = solver_find_col(lp->solver, mcp.individual2id[j]); /* If solver fails to find the column it will error */
+            col_idx = solver_find_col(lp->solver, mcp.individual2id[j].c_str()); /* If solver fails to find the column it will error */
             /* Create maps between indvidual and bounds */
-            if(is_not_candidate(&ncandfile, mcp.individual2id[j]))
+            if(is_not_candidate(&ncandfile, mcp.individual2id[j].c_str()))
                 lp->cand_col_idx[j] = NOT_CANDIDATE;
             else
                 lp->cand_col_idx[j] = col_idx;
@@ -426,28 +426,28 @@ write_population(MCproblem *mcp, Population *pop, char *out_population_path)
     fprintf(f, "alpha=%d\n", mcp->alpha);
     fprintf(f, "beta=%d\n", mcp->beta);
 
-    for (i=0; i < static_cast<int>(pop->size); i++) {
+    for (i=0; i < static_cast<int>(pop->size()); i++) {
         indv = &(pop->indv[i]);
         fprintf(f, "#INDIVIDUAL\n");
 
         fprintf(f, "#DELETIONS\n");
         for (j=0; j < static_cast<int>(mcp->n_vars); j++)
             if ( indv->deletions[j] == DELETED_RXN )
-                fprintf(f, "%s\n", mcp->individual2id[j]);
+                fprintf(f, "%s\n", mcp->individual2id[j].c_str());
 
         fprintf(f, "#MODULES\n");
         for (k=0; k < static_cast<int>(mcp->n_models); k++) {
-            fprintf(f, "%s", mcp->model_names[k]);
+            fprintf(f, "%s", mcp->model_names[k].c_str());
             for (j=0; j < static_cast<int>(mcp->n_vars); j++)
                 if (mcp->use_modules)
                     if (indv->modules[k*mcp->n_vars + j] == MODULE_RXN)
-                        fprintf(f, ",%s", mcp->individual2id[j]);
+                        fprintf(f, ",%s", mcp->individual2id[j].c_str());
             fprintf(f, "\n");
         }
 
         fprintf(f, "#OBJECTIVES\n");
         for (k=0; k < static_cast<int>(mcp->n_models); k++)
-            fprintf(f, "%s,%lf\n", mcp->model_names[k], indv->objectives[k]);
+            fprintf(f, "%s,%lf\n", mcp->model_names[k].c_str(), indv->objectives[k]);
     }
 
     fprintf(f, "#ENDFILE\n");
@@ -499,7 +499,7 @@ int
 get_rxn_idx(MCproblem *mcp, const char *rxn_id)
 {
     for (int j=0; j < static_cast<int>(mcp->n_vars); j++)
-        if(strcmp(mcp->individual2id[j], rxn_id) == 0)
+        if(mcp->individual2id[j] == rxn_id)
             return j;
     fprintf (stderr, "error: Reaction ID not found: '%s'\n", rxn_id);
     exit(-1);
@@ -509,7 +509,7 @@ int
 get_model_idx(MCproblem *mcp, const char *model_id)
 {
     for (int k=0; k < static_cast<int>(mcp->n_models); k++)
-        if(strcmp(mcp->model_names[k], model_id) == 0)
+        if(mcp->model_names[k] == model_id)
             return k;
     fprintf (stderr, "error: Model ID not found: '%s'\n", model_id);
     exit(-1);
@@ -687,7 +687,7 @@ main (int argc, char **argv)
     pcg32_srandom(mcp.seed+mpi_pe, 54u);
 
     /* Intialize population */
-    Population *initial_population = static_cast<Population*>(malloc(sizeof(Population)));
+    Population *initial_population = new Population();
     allocate_population(&mcp, initial_population, mcp.population_size);
     if (arguments.initial_population[0] == '\0') {
         if (mpi_pe == 0)  printf("(PE=0) Initial population not specified (initialize at random)\n");
@@ -745,6 +745,7 @@ main (int argc, char **argv)
 
     /* Cleanup */
     free_population(&mcp, initial_population);
+    delete initial_population;
     MPI_Finalize();
 
     return(0);
