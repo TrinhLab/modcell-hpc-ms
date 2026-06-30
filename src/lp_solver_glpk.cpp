@@ -17,6 +17,10 @@ void GLPKSolver::adv_basis() {
     glp_adv_basis(prob, 0);
 }
 
+void GLPKSolver::reset_basis() {
+    glp_std_basis(prob);
+}
+
 int GLPKSolver::find_col(const char *name) {
     return glp_find_col(prob, name) - 1;  /* Convert to 0-based indexing */
 }
@@ -68,7 +72,7 @@ int GLPKSolver::simplex() {
     glp_smcp param;
     glp_init_smcp(&param);
     param.msg_lev = GLP_MSG_OFF;
-    param.tm_lim = 10000;  /* 10-second per-LP time limit (in milliseconds) */
+    param.tm_lim = 1000000000;  /* ~11.5 days per-LP (effectively unlimited) */
 
     int ret = glp_simplex(prob, &param);
     

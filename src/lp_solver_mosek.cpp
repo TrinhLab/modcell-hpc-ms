@@ -10,7 +10,7 @@ static void mosek_apply_builtin_defaults(MSKtask_t task) {
     MSK_linkfunctotaskstream(task, MSK_STREAM_LOG, nullptr, print_str);
     MSK_putintparam(task, MSK_IPAR_LOG, 0);
     MSK_putintparam(task, MSK_IPAR_NUM_THREADS, 1);
-    MSK_putdouparam(task, MSK_DPAR_OPTIMIZER_MAX_TIME, 10.0);
+    MSK_putdouparam(task, MSK_DPAR_OPTIMIZER_MAX_TIME, 1e30);
     MSK_putintparam(task, MSK_IPAR_OPTIMIZER, MSK_OPTIMIZER_DUAL_SIMPLEX);
 }
 
@@ -18,13 +18,13 @@ static void mosek_enforce_mpi_safety(MSKtask_t task) {
     MSK_putintparam(task, MSK_IPAR_NUM_THREADS, 1);
 }
 
-MOSEKSolver::MOSEKSolver() {
+MOSEKSolver::MOSEKSolver() : cold_start_next_(false) {
     MSKrescodee r = MSK_makeenv(&env, nullptr);
     if (r != MSK_RES_OK) {
         fprintf(stderr, "MOSEK error: Failed to create environment\n");
         throw std::runtime_error("MOSEK initialization failed");
     }
-    
+
     r = MSK_maketask(env, 0, 0, &task);
     if (r != MSK_RES_OK) {
         fprintf(stderr, "MOSEK error: Failed to create task\n");
@@ -69,6 +69,10 @@ int MOSEKSolver::read_mps(const char *filename) {
 
 void MOSEKSolver::adv_basis() {
     /* MOSEK manages its own basis */
+}
+
+void MOSEKSolver::reset_basis() {
+    cold_start_next_ = true;
 }
 
 int MOSEKSolver::find_col(const char *name) {
@@ -164,7 +168,16 @@ double MOSEKSolver::get_col_prim(int col_idx) {
 }
 
 int MOSEKSolver::simplex() {
-    return MSK_optimizetrm(task, nullptr) == MSK_RES_OK ? 0 : 1;
+    /* Disable hot-start if cold-start was requested, then re-enable */
+    if (cold_start_next_) {
+        MSK_putintparam(task, MSK_IPAR_SIM_HOTSTART, MSK_SIM_HOTSTART_NONE);
+    }
+    MSKrescodee r = MSK_optimizetrm(task, nullptr);
+    if (cold_start_next_) {
+        MSK_putintparam(task, MSK_IPAR_SIM_HOTSTART, MSK_SIM_HOTSTART_STATUS_KEYS);
+        cold_start_next_ = false;
+    }
+    return r == MSK_RES_OK ? 0 : 1;
 }
 
 int MOSEKSolver::get_status() {

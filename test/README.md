@@ -44,3 +44,9 @@ Test module minimizer:
 Test tools:
 - tools_1: Tests mc_coalesce_modules
 - tools_2: Tests mc_dropbelowcomp
+
+## Solver verification tests
+
+These tests verify that all LP solvers run without crashes. No MATLAB validation is performed.
+
+- 13: Quick solver smoke test — runs both wGCP and sGCP with all solvers (glpk, gurobi, cplex, highs, scip, mosek) on ecoli-gem. Verifies clean exit, non-empty output, and successful CSV conversion.

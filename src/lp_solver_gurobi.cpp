@@ -14,7 +14,7 @@ static void gurobi_apply_builtin_defaults(GRBEnv *env) {
     env->set(GRB_IntParam_DualReductions, 0);
     env->set(GRB_IntParam_InfUnbdInfo, 0);
     env->set(GRB_IntParam_Sifting, 0);
-    env->set(GRB_DoubleParam_TimeLimit, 10.0);
+    env->set(GRB_DoubleParam_TimeLimit, 1e30);
 }
 
 static void gurobi_enforce_mpi_safety(GRBEnv *env) {
@@ -65,6 +65,14 @@ int GurobiSolver::read_mps(const char *filename) {
 
 void GurobiSolver::adv_basis() {
     /* Gurobi manages its own internal basis between optimize() calls */
+}
+
+void GurobiSolver::reset_basis() {
+    try {
+        model->reset(1);
+    } catch (GRBException &e) {
+        fprintf(stderr, "Gurobi error resetting basis: %s\n", e.getMessage().c_str());
+    }
 }
 
 int GurobiSolver::find_col(const char *name) {

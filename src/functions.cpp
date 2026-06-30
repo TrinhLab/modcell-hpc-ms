@@ -360,6 +360,9 @@ void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bo
         /* Set biomass to 0 for non-growth phase */
         solver_set_col_bnds(lp->solver, lp->bio_col_idx, BOUND_FIXED, 0.0, 0.0);
         
+        /* Cold-start for phase 2: the phase-1 basis is likely dual-infeasible after biomass=0 */
+        solver_reset_basis(lp->solver);
+
         if ((solver_simplex(lp->solver) == 0) && (solver_get_status(lp->solver) == SOLVER_OPTIMAL)) {
             rpng = solver_get_col_prim(lp->solver, lp->prod_col_idx);
         } else {

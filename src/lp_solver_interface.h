@@ -39,6 +39,7 @@ public:
     /* Problem management */
     virtual int read_mps(const char *filename) = 0;
     virtual void adv_basis() = 0;
+    virtual void reset_basis() = 0;
     
     /* Column operations */
     virtual int find_col(const char *name) = 0;
@@ -83,6 +84,7 @@ double solver_get_col_prim(LPSolver *solver, int col_idx);
 /* Problem loading */
 int solver_read_mps(LPSolver *solver, const char *filename);
 void solver_adv_basis(LPSolver *solver);
+void solver_reset_basis(LPSolver *solver);
 
 /* Problem solving */
 int solver_simplex(LPSolver *solver);
@@ -90,5 +92,10 @@ int solver_get_status(LPSolver *solver);
 
 /* Problem info */
 const char* solver_get_prob_name(LPSolver *solver);
+
+/* Inline implementations */
+inline void solver_reset_basis(LPSolver *solver) {
+    if (solver && solver->impl) solver->impl->reset_basis();
+}
 
 #endif // LP_SOLVER_INTERFACE_H

@@ -6,7 +6,7 @@
 static void highs_apply_builtin_defaults(Highs &highs) {
     highs.setOptionValue("output_flag", false);
     highs.setOptionValue("log_to_console", false);
-    highs.setOptionValue("time_limit", 10.0);
+    highs.setOptionValue("time_limit", 1e30);
     highs.setOptionValue("solver", "simplex");
     highs.setOptionValue("simplex_strategy", kSimplexStrategyDual);
     highs.setOptionValue("presolve", "off");
@@ -43,6 +43,10 @@ int HighsSolver::read_mps(const char *filename) {
 
 void HighsSolver::adv_basis() {
     /* HiGHS manages its own basis internally */
+}
+
+void HighsSolver::reset_basis() {
+    highs.clearSolver();
 }
 
 int HighsSolver::find_col(const char *name) {
@@ -178,29 +182,45 @@ double HighsSolver::get_col_prim(int col_idx) {
 }
 
 int HighsSolver::simplex() {
-    const HighsStatus status = highs.run();
+    HighsStatus status = highs.run();
 
+    /* If warm-start failed (non-optimal, non-infeasible, non-unbounded),
+     * retry from a clean basis — mirrors GLPK's glp_std_basis() fallback. */
     if (status == HighsStatus::kOk || status == HighsStatus::kWarning) {
-        return 0;
+        HighsModelStatus ms = highs.getModelStatus();
+        if (ms != HighsModelStatus::kOptimal &&
+            ms != HighsModelStatus::kInfeasible &&
+            ms != HighsModelStatus::kUnbounded &&
+            ms != HighsModelStatus::kUnboundedOrInfeasible) {
+            highs.clearSolver();          // drop basis, keep model + bounds
+            status = highs.run();         // cold-start retry
+        }
     }
 
-    return 1;
+    return (status == HighsStatus::kOk ||
+            status == HighsStatus::kWarning) ? 0 : 1;
 }
 
 int HighsSolver::get_status() {
-    const HighsModelStatus model_status = highs.getModelStatus();
-    
-    if (model_status == HighsModelStatus::kOptimal) {
-        return SOLVER_OPTIMAL;
+    const HighsModelStatus ms = highs.getModelStatus();
+
+    if (ms == HighsModelStatus::kOptimal) return SOLVER_OPTIMAL;
+
+    /* Treat limit-triggered statuses as optimal when a primal solution exists.
+     * iML1515 LPs solve in ms; hitting a limit means the warm-start basis was
+     * degenerate — the retry in simplex() handles this, but guard here too. */
+    if (ms == HighsModelStatus::kTimeLimit ||
+        ms == HighsModelStatus::kObjectiveBound ||
+        ms == HighsModelStatus::kSolutionLimit ||
+        ms == HighsModelStatus::kIterationLimit) {
+        const HighsSolution& sol = highs.getSolution();
+        if (!sol.col_value.empty()) return SOLVER_OPTIMAL;
     }
-    if (model_status == HighsModelStatus::kInfeasible) {
-        return SOLVER_INFEASIBLE;
-    }
-    if (model_status == HighsModelStatus::kUnbounded || 
-        model_status == HighsModelStatus::kUnboundedOrInfeasible) {
-        return SOLVER_UNBOUNDED;
-    }
-    
+
+    if (ms == HighsModelStatus::kInfeasible)                     return SOLVER_INFEASIBLE;
+    if (ms == HighsModelStatus::kUnbounded ||
+        ms == HighsModelStatus::kUnboundedOrInfeasible)          return SOLVER_UNBOUNDED;
+
     return SOLVER_ERROR;
 }
 

@@ -3,7 +3,7 @@
 
 Method -1
 Threads 1
-TimeLimit 10
+TimeLimit 1e30
 OutputFlag 0
 LogToConsole 0
 DualReductions 0

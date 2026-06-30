@@ -10,6 +10,6 @@ InfUnbdInfo 0
 Sifting 0
 FeasibilityTol 1e-6
 OptimalityTol 1e-6
-TimeLimit 10
+TimeLimit 1e30
 OutputFlag 0
 LogToConsole 0

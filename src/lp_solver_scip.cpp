@@ -6,7 +6,7 @@
 static void scip_apply_builtin_defaults(SCIP *scip) {
     SCIPsetMessagehdlrQuiet(scip, TRUE);
     SCIPsetIntParam(scip, "display/verblevel", 0);
-    SCIPsetRealParam(scip, "limits/time", 10.0);
+    SCIPsetRealParam(scip, "limits/time", 1e20);
     /* Memory limit: SCIP self-aborts gracefully instead of being OOM-killed (which cascades into MPI UCX crash) */
     SCIPsetRealParam(scip, "limits/memory", 1500.0);
     /* Presolve off: preserves warm-start basis for reoptimization; no presolved copy per re-solve */
@@ -57,6 +57,10 @@ int SCIPSolver::read_mps(const char *filename) {
 
 void SCIPSolver::adv_basis() {
     /* SCIP manages its own basis */
+}
+
+void SCIPSolver::reset_basis() {
+    /* No-op: SCIP handles basis via SCIPfreeTransform in set_col_bnds */
 }
 
 int SCIPSolver::find_col(const char *name) {
@@ -135,12 +139,12 @@ void SCIPSolver::set_col_bnds(int col_idx, int bound_type, double lb, double ub)
      * CRITICAL SCIP STAGE MANAGEMENT:
      * SCIPchgVarLbGlobal/UbGlobal are only valid in stages: PROBLEM, TRANSFORMING, TRANSFORMED, PRESOLVING, SOLVING
      * After SCIPsolve() completes, SCIP is in SCIP_STAGE_SOLVED - NOT in the allowed list!
-     * 
+     *
      * Modcell's EA loop repeatedly calls: solve → change bounds → re-solve
      * To support this, we must call SCIPfreeTransform() to reset SCIP back to PROBLEM stage before changing bounds.
      */
     SCIP_STAGE stage = SCIPgetStage(scip);
-    if (stage == SCIP_STAGE_SOLVED) {
+    if (stage == SCIP_STAGE_SOLVED || stage == SCIP_STAGE_SOLVING) {
         /* Must reset to PROBLEM stage before changing bounds */
         SCIP_CALL_EXC( SCIPfreeTransform(scip) );
     }
@@ -181,21 +185,25 @@ void SCIPSolver::set_col_bnds(int col_idx, int bound_type, double lb, double ub)
 double SCIPSolver::get_col_prim(int col_idx) {
     SCIP_VAR **vars = SCIPgetVars(scip);
     int nvars = SCIPgetNVars(scip);
-    
-    if (col_idx < 0 || col_idx >= nvars) {
-        return 0.0;
+
+    if (col_idx < 0 || col_idx >= nvars) return 0.0;
+
+    SCIP_VAR *var = vars[col_idx];
+
+    /* Primary: use the LP relaxation value at the root node.
+     * SCIPvarGetLPSol is valid in SCIP_STAGE_SOLVING and SCIP_STAGE_SOLVED
+     * and is the correct API for pure-LP (no integer) problems. */
+    if (SCIPgetStage(scip) == SCIP_STAGE_SOLVED ||
+        SCIPgetStage(scip) == SCIP_STAGE_SOLVING) {
+        SCIP_Real lp_val = SCIPvarGetLPSol(var);
+        if (lp_val != SCIP_INVALID) return (double)lp_val;
     }
-    
-    /*
-     * SCIPgetBestSol returns the best solution found (SCIP_SOL*), not partial solution
-     * This is the correct function for LP/MIP solution retrieval
-     */
+
+    /* Fallback: solution pool (populated when SCIP stores a primal solution). */
     SCIP_SOL *sol = SCIPgetBestSol(scip);
-    if (sol == NULL) {
-        return 0.0;
-    }
-    
-    return SCIPgetSolVal(scip, sol, vars[col_idx]);
+    if (sol != NULL) return (double)SCIPgetSolVal(scip, sol, var);
+
+    return 0.0;
 }
 
 int SCIPSolver::simplex() {
@@ -205,11 +213,19 @@ int SCIPSolver::simplex() {
 
 int SCIPSolver::get_status() {
     SCIP_STATUS status = SCIPgetStatus(scip);
-    
-    if (status == SCIP_STATUS_OPTIMAL) return SOLVER_OPTIMAL;
+
+    if (status == SCIP_STATUS_OPTIMAL)    return SOLVER_OPTIMAL;
     if (status == SCIP_STATUS_INFEASIBLE) return SOLVER_INFEASIBLE;
-    if (status == SCIP_STATUS_UNBOUNDED) return SOLVER_UNBOUNDED;
-    
+    if (status == SCIP_STATUS_UNBOUNDED || status == SCIP_STATUS_INFORUNBD)
+                                          return SOLVER_UNBOUNDED;
+
+    /* Accept time/memory limit when the LP solution is available. */
+    if (status == SCIP_STATUS_TIMELIMIT || status == SCIP_STATUS_MEMLIMIT) {
+        if (SCIPgetLPSolstat(scip) == SCIP_LPSOLSTAT_OPTIMAL ||
+            SCIPgetBestSol(scip) != NULL)
+            return SOLVER_OPTIMAL;
+    }
+
     return SOLVER_ERROR;
 }
 

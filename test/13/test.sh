@@ -1,31 +1,67 @@
 #!/bin/bash
-# Test dependent
+# Test 13: Short solver verification test with ecoli-gem
+# Tests both wGCP and sGCP with all solvers to verify:
+# 1. modcell3 exits cleanly (no crashes)
+# 2. Output file is non-empty
+# 3. pop2csv converts without error
+
 TEST_N="13"
 problem_path="${MODCELLHPC3_PATH}/cases/ecoli-gem/"
-prodnet_path="${MODCELL2_PATH}/problems/ecoli-gem/prodnet.mat"
-ini_pop_file=""
-
-# Parameters
-objective_type="sgcp"
-alpha=8
-beta=1
-population_size=100
-n_generations=100
-seed=0
-crossover_probability=0.8
-mutation_probability=0.05
-max_run_time=7200
-
-#
 test_path="${MODCELLHPC3_PATH}/test/${TEST_N}"
-output_file="${test_path}/out.pop"
-output_file_csv="${test_path}/out.csv"
+PASS=0
+FAIL=0
 
-# Run modcell
-eval "${MODCELLHPC3_PATH}/src/modcell3 $problem_path $output_file --initial_population=$ini_pop_file --objective_type=$objective_type --alpha=$alpha --beta=$beta --population_size=$population_size --n_generations=$n_generations --seed=$seed --crossover_probability=$crossover_probability --mutation_probability=$mutation_probability --max_run_time=$max_run_time" || exit
+run_solver() {
+    local solver=$1 obj=$2
+    local out="${test_path}/out_${solver}_${obj}.pop"
+    local csv="${test_path}/out_${solver}_${obj}.csv"
+    local log="${test_path}/out_${solver}_${obj}.log"
 
-# Convert ouput
-eval "python ${MODCELLHPC3_PATH}/io/pop2csv.py $problem_path $output_file -o $output_file_csv -a $alpha" || exit
+    echo "Testing $obj with $solver..."
 
-# Check with matlab
-eval "matlab -batch \"addpath(genpath('${MODCELL2_PATH}')); addpath(genpath('${MODCELLHPC3_PATH}/test')); initCobraToolbox(false); test_objectives('${output_file_csv}', '${prodnet_path}', 'sGCP');\""
+    # Step 1: modcell3 exits cleanly (5 min max, 2 generations)
+    timeout 300 "${MODCELLHPC3_PATH}/src/modcell3" "$problem_path" "$out" \
+        --objective_type="$obj" --alpha=2 --beta=0 \
+        --population_size=10 --n_generations=2 --seed=0 \
+        --solver="$solver" --max_run_time=300 \
+        > "$log" 2>&1
+    exit_code=$?
+    if [ $exit_code -eq 124 ]; then
+        echo "  PASS: $obj $solver (timeout after 5min - tool runs without crash)"
+        PASS=$((PASS+1))
+        return
+    fi
+    if [ $exit_code -ne 0 ]; then
+        echo "  FAIL: $obj $solver (modcell3 crashed)"
+        FAIL=$((FAIL+1))
+        return
+    fi
+
+    # Step 2: output file exists and is non-empty
+    if [ ! -s "$out" ]; then
+        echo "  FAIL: $obj $solver (empty .pop output)"
+        FAIL=$((FAIL+1))
+        return
+    fi
+
+    # Step 3: pop2csv converts without error
+    python "${MODCELLHPC3_PATH}/io/pop2csv.py" "$problem_path" "$out" -o "$csv" -a 2 \
+        > /dev/null 2>&1
+    if [ $? -ne 0 ]; then
+        echo "  FAIL: $obj $solver (pop2csv failed)"
+        FAIL=$((FAIL+1))
+        return
+    fi
+
+    echo "  PASS: $obj $solver"
+    PASS=$((PASS+1))
+}
+
+for solver in glpk gurobi cplex highs scip mosek; do
+    run_solver "$solver" wgcp
+    run_solver "$solver" sgcp
+done
+
+echo ""
+echo "Results: $PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]

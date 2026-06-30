@@ -2,7 +2,7 @@
 # Silent, 10 s per-LP limit, memory-capped, warm-start friendly
 
 display/verblevel = 0
-limits/time = 10
+limits/time = 1e20
 
 # Memory limit (MiB): SCIP self-aborts gracefully instead of OOM-kill cascading into MPI UCX crash
 limits/memory = 1500
@@ -17,3 +17,6 @@ separating/maxroundsroot = 0
 # Dual simplex: warm-start friendly for bound-change reoptimization
 lp/initalgorithm = d
 lp/resolvealgorithm = d
+
+# Limit to root node only — pure LP solving, no MIP branching overhead
+limits/nodes = 1

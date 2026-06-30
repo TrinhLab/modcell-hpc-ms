@@ -9,6 +9,7 @@ class CPLEXSolver : public LPSolverImpl {
 private:
     CPXENVptr env;
     CPXLPptr lp;
+    bool cold_start_next_;
 
 public:
     CPLEXSolver();
@@ -16,6 +17,7 @@ public:
     
     virtual int read_mps(const char *filename) override;
     virtual void adv_basis() override;
+    virtual void reset_basis() override;
     virtual int find_col(const char *name) override;
     virtual void create_index() override;
     virtual void delete_index() override;

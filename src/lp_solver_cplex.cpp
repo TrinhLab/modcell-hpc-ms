@@ -8,7 +8,7 @@ static void cplex_apply_builtin_defaults(CPXENVptr env) {
     CPXsetintparam(env, CPXPARAM_ScreenOutput, CPX_OFF);
     CPXsetintparam(env, CPXPARAM_MIP_Display, 0);
     CPXsetintparam(env, CPX_PARAM_THREADS, 1);
-    CPXsetdblparam(env, CPXPARAM_TimeLimit, 10.0);
+    CPXsetdblparam(env, CPXPARAM_TimeLimit, 1e30);
     CPXsetintparam(env, CPX_PARAM_LPMETHOD, CPX_ALG_DUAL);
     CPXsetintparam(env, CPX_PARAM_PREIND, CPX_OFF);  /* Off: warm-start reoptimization */
     CPXsetintparam(env, CPX_PARAM_SCAIND, 1);        /* Equilibration scaling for metabolic LPs */
@@ -18,7 +18,7 @@ static void cplex_enforce_mpi_safety(CPXENVptr env) {
     CPXsetintparam(env, CPX_PARAM_THREADS, 1);
 }
 
-CPLEXSolver::CPLEXSolver() {
+CPLEXSolver::CPLEXSolver() : cold_start_next_(false) {
     int status = 0;
     env = CPXopenCPLEX(&status);
     if (!env) {
@@ -68,6 +68,10 @@ int CPLEXSolver::read_mps(const char *filename) {
 
 void CPLEXSolver::adv_basis() {
     /* CPLEX manages its own basis internally */
+}
+
+void CPLEXSolver::reset_basis() {
+    cold_start_next_ = true;
 }
 
 int CPLEXSolver::find_col(const char *name) {
@@ -189,7 +193,16 @@ double CPLEXSolver::get_col_prim(int col_idx) {
 }
 
 int CPLEXSolver::simplex() {
-    return CPXlpopt(env, lp);
+    /* Disable warm start (ADVIND) if cold-start was requested, then re-enable */
+    if (cold_start_next_) {
+        CPXsetintparam(env, CPX_PARAM_ADVIND, 0);
+    }
+    int status = CPXlpopt(env, lp);
+    if (cold_start_next_) {
+        CPXsetintparam(env, CPX_PARAM_ADVIND, 1);
+        cold_start_next_ = false;
+    }
+    return status;
 }
 
 int CPLEXSolver::get_status() {
