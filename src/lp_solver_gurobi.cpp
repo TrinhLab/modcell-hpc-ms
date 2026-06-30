@@ -14,7 +14,7 @@ static void gurobi_apply_builtin_defaults(GRBEnv *env) {
     env->set(GRB_IntParam_DualReductions, 0);
     env->set(GRB_IntParam_InfUnbdInfo, 0);
     env->set(GRB_IntParam_Sifting, 0);
-    env->set(GRB_DoubleParam_TimeLimit, 1e30);
+    env->set(GRB_DoubleParam_TimeLimit, 1e20);
 }
 
 static void gurobi_enforce_mpi_safety(GRBEnv *env) {

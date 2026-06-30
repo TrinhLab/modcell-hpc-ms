@@ -26,6 +26,7 @@ class SCIPSolver : public LPSolverImpl {
 private:
     SCIP *scip;
     std::map<std::string, int> col_name_cache;
+    bool force_fresh_solve_;  // Flag to force complete re-solve (not warm-start)
 
 public:
     SCIPSolver();

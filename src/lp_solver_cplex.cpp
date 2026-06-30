@@ -8,7 +8,7 @@ static void cplex_apply_builtin_defaults(CPXENVptr env) {
     CPXsetintparam(env, CPXPARAM_ScreenOutput, CPX_OFF);
     CPXsetintparam(env, CPXPARAM_MIP_Display, 0);
     CPXsetintparam(env, CPX_PARAM_THREADS, 1);
-    CPXsetdblparam(env, CPXPARAM_TimeLimit, 1e30);
+    CPXsetdblparam(env, CPXPARAM_TimeLimit, 1e20);
     CPXsetintparam(env, CPX_PARAM_LPMETHOD, CPX_ALG_DUAL);
     CPXsetintparam(env, CPX_PARAM_PREIND, CPX_OFF);  /* Off: warm-start reoptimization */
     CPXsetintparam(env, CPX_PARAM_SCAIND, 1);        /* Equilibration scaling for metabolic LPs */

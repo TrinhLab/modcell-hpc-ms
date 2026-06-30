@@ -10,7 +10,7 @@ static void mosek_apply_builtin_defaults(MSKtask_t task) {
     MSK_linkfunctotaskstream(task, MSK_STREAM_LOG, nullptr, print_str);
     MSK_putintparam(task, MSK_IPAR_LOG, 0);
     MSK_putintparam(task, MSK_IPAR_NUM_THREADS, 1);
-    MSK_putdouparam(task, MSK_DPAR_OPTIMIZER_MAX_TIME, 1e30);
+    MSK_putdouparam(task, MSK_DPAR_OPTIMIZER_MAX_TIME, 1e20);
     MSK_putintparam(task, MSK_IPAR_OPTIMIZER, MSK_OPTIMIZER_DUAL_SIMPLEX);
 }
 

@@ -19,9 +19,9 @@ static void scip_apply_builtin_defaults(SCIP *scip) {
     SCIPsetCharParam(scip, "lp/resolvealgorithm", 'd');
 }
 
-SCIPSolver::SCIPSolver() {
-    SCIP_CALL_EXC( SCIPcreate(&scip) );
-    SCIP_CALL_EXC( SCIPincludeDefaultPlugins(scip) );
+SCIPSolver::SCIPSolver() : force_fresh_solve_(false) {
+    SCIP_CALL_EXC(SCIPcreate(&scip));
+    SCIP_CALL_EXC(SCIPincludeDefaultPlugins(scip));
 
     if (const char *pf = solver_get_param_file()) {
         SCIP_RETCODE ret = SCIPreadParams(scip, pf);
@@ -36,7 +36,7 @@ SCIPSolver::SCIPSolver() {
         scip_apply_builtin_defaults(scip);
     }
 
-    SCIP_CALL_EXC( SCIPcreateProbBasic(scip, "modcell") );
+    SCIP_CALL_EXC(SCIPcreateProbBasic(scip, "modcell"));
 }
 
 SCIPSolver::~SCIPSolver() {
@@ -60,7 +60,13 @@ void SCIPSolver::adv_basis() {
 }
 
 void SCIPSolver::reset_basis() {
-    /* No-op: SCIP handles basis via SCIPfreeTransform in set_col_bnds */
+    /* Force a complete fresh solve - don't use cached solution */
+    force_fresh_solve_ = true;
+    /* Also free transform to ensure we start from scratch */
+    SCIP_STAGE stage = SCIPgetStage(scip);
+    if (stage == SCIP_STAGE_SOLVED || stage == SCIP_STAGE_SOLVING || stage == SCIP_STAGE_TRANSFORMED) {
+        SCIP_CALL_EXC(SCIPfreeTransform(scip));
+    }
 }
 
 int SCIPSolver::find_col(const char *name) {
@@ -190,36 +196,68 @@ double SCIPSolver::get_col_prim(int col_idx) {
 
     SCIP_VAR *var = vars[col_idx];
 
+    /* When force_fresh_solve_ is set, we require a truly fresh solution.
+     * Only accept values from SOLVED stage after a successful solve. */
+    SCIP_STAGE stage = SCIPgetStage(scip);
+
     /* Primary: use the LP relaxation value at the root node.
      * SCIPvarGetLPSol is valid in SCIP_STAGE_SOLVING and SCIP_STAGE_SOLVED
      * and is the correct API for pure-LP (no integer) problems. */
-    if (SCIPgetStage(scip) == SCIP_STAGE_SOLVED ||
-        SCIPgetStage(scip) == SCIP_STAGE_SOLVING) {
+    if (stage == SCIP_STAGE_SOLVED ||
+        (stage == SCIP_STAGE_SOLVING && !force_fresh_solve_)) {
         SCIP_Real lp_val = SCIPvarGetLPSol(var);
         if (lp_val != SCIP_INVALID) return (double)lp_val;
     }
 
-    /* Fallback: solution pool (populated when SCIP stores a primal solution). */
-    SCIP_SOL *sol = SCIPgetBestSol(scip);
-    if (sol != NULL) return (double)SCIPgetSolVal(scip, sol, var);
+    /* Fallback: solution pool (populated when SCIP stores a primal solution).
+     * Only use if we're in SOLVED stage (meaning a solve actually completed). */
+    if (stage == SCIP_STAGE_SOLVED) {
+        SCIP_SOL *sol = SCIPgetBestSol(scip);
+        if (sol != NULL) return (double)SCIPgetSolVal(scip, sol, var);
+    }
 
     return 0.0;
 }
 
 int SCIPSolver::simplex() {
-    SCIP_CALL_EXC( SCIPsolve(scip) );
+    /* If forcing fresh solve, ensure no warm-start by freeing any existing solution state */
+    if (force_fresh_solve_) {
+        SCIP_STAGE stage = SCIPgetStage(scip);
+        /* Free any existing solution/transform to prevent warm-start */
+        if (stage == SCIP_STAGE_SOLVED || stage == SCIP_STAGE_SOLVING || stage == SCIP_STAGE_TRANSFORMED) {
+            SCIP_CALL_EXC(SCIPfreeTransform(scip));
+        }
+    }
+
+    SCIP_CALL_EXC(SCIPsolve(scip));
     return 0;
 }
 
 int SCIPSolver::get_status() {
     SCIP_STATUS status = SCIPgetStatus(scip);
 
+    /* When forcing fresh solve, only accept true OPTIMAL status.
+     * TIME_LIMIT with a cached solution is NOT acceptable because
+     * the cached solution may be from a previous solve with different bounds. */
+    if (force_fresh_solve_) {
+        force_fresh_solve_ = false;  /* Reset flag after checking */
+        if (status == SCIP_STATUS_OPTIMAL) return SOLVER_OPTIMAL;
+        if (status == SCIP_STATUS_INFEASIBLE) return SOLVER_INFEASIBLE;
+        if (status == SCIP_STATUS_UNBOUNDED || status == SCIP_STATUS_INFORUNBD)
+            return SOLVER_UNBOUNDED;
+        /* For fresh solve requirement: TIME_LIMIT, NODE_LIMIT, etc. are errors
+         * because we need a valid solution from THIS solve, not a stale one */
+        return SOLVER_ERROR;
+    }
+
+    /* Normal case: warm-start reoptimization */
     if (status == SCIP_STATUS_OPTIMAL)    return SOLVER_OPTIMAL;
     if (status == SCIP_STATUS_INFEASIBLE) return SOLVER_INFEASIBLE;
     if (status == SCIP_STATUS_UNBOUNDED || status == SCIP_STATUS_INFORUNBD)
                                           return SOLVER_UNBOUNDED;
 
-    /* Accept time/memory limit when the LP solution is available. */
+    /* Accept time/memory limit when the LP solution is available.
+     * This is safe for warm-start because the solution is from current solve. */
     if (status == SCIP_STATUS_TIMELIMIT || status == SCIP_STATUS_MEMLIMIT) {
         if (SCIPgetLPSolstat(scip) == SCIP_LPSOLSTAT_OPTIMAL ||
             SCIPgetBestSol(scip) != NULL)

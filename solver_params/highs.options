@@ -3,7 +3,7 @@
 
 output_flag = false
 log_to_console = false
-time_limit = 1e30
+time_limit = 1e20
 solver = simplex
 simplex_strategy = 2
 presolve = off

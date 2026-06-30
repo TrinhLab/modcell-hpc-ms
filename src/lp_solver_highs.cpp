@@ -6,7 +6,7 @@
 static void highs_apply_builtin_defaults(Highs &highs) {
     highs.setOptionValue("output_flag", false);
     highs.setOptionValue("log_to_console", false);
-    highs.setOptionValue("time_limit", 1e30);
+    highs.setOptionValue("time_limit", 1e20);
     highs.setOptionValue("solver", "simplex");
     highs.setOptionValue("simplex_strategy", kSimplexStrategyDual);
     highs.setOptionValue("presolve", "off");
