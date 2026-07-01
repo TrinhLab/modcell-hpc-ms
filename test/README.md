@@ -49,4 +49,4 @@ Test tools:
 
 These tests verify that all LP solvers run without crashes. No MATLAB validation is performed.
 
-- 13: Quick solver smoke test — runs both wGCP and sGCP with all solvers (glpk, gurobi, cplex, highs, scip, mosek) on ecoli-gem. Verifies clean exit, non-empty output, and successful CSV conversion.
+- 13: Quick solver smoke test — runs both wGCP and sGCP with all solvers (glpk, gurobi, cplex, highs, scip, mosek) on ecoli-gem. Verifies clean exit, non-empty output, successful CSV conversion, and (for SCIP) nonzero objectives matching GLPK reference output from the same seed/settings via `check_scip_objectives.py`.

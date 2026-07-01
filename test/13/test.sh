@@ -4,6 +4,7 @@
 # 1. modcell3 exits cleanly (no crashes)
 # 2. Output file is non-empty
 # 3. pop2csv converts without error
+# 4. SCIP: nonzero objectives and agreement with GLPK reference (same seed)
 
 TEST_N="13"
 problem_path="${MODCELLHPC3_PATH}/cases/ecoli-gem/"
@@ -51,6 +52,27 @@ run_solver() {
         echo "  FAIL: $obj $solver (pop2csv failed)"
         FAIL=$((FAIL+1))
         return
+    fi
+
+    # Step 4 (SCIP only): validate objectives vs GLPK reference
+    if [ "$solver" = "scip" ]; then
+        if grep -q '1e+30' "$log" 2>/dev/null; then
+            echo "  FAIL: $obj $solver (limits/time 1e30 error in log)"
+            FAIL=$((FAIL+1))
+            return
+        fi
+        ref_csv="${test_path}/out_glpk_${obj}.csv"
+        if [ ! -f "$ref_csv" ]; then
+            echo "  FAIL: $obj $solver (GLPK reference CSV missing: $ref_csv)"
+            FAIL=$((FAIL+1))
+            return
+        fi
+        if ! python "${test_path}/check_scip_objectives.py" \
+                --scip-csv "$csv" --ref-csv "$ref_csv"; then
+            echo "  FAIL: $obj $solver (objective validation failed)"
+            FAIL=$((FAIL+1))
+            return
+        fi
     fi
 
     echo "  PASS: $obj $solver"

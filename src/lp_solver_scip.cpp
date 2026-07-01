@@ -3,12 +3,15 @@
 #include "scip/scipdefplugins.h"
 #include <cstring>
 
-static void scip_apply_builtin_defaults(SCIP *scip) {
+static void scip_apply_modcell_defaults(SCIP *scip) {
     SCIPsetMessagehdlrQuiet(scip, TRUE);
     SCIPsetIntParam(scip, "display/verblevel", 0);
+    /* SCIP 10.x rejects limits/time > 1e20; SCIPreadProb resets to 1e30 internally */
     SCIPsetRealParam(scip, "limits/time", 1e20);
     /* Memory limit: SCIP self-aborts gracefully instead of being OOM-killed (which cascades into MPI UCX crash) */
     SCIPsetRealParam(scip, "limits/memory", 1500.0);
+    /* Root node only: pure LP solving, no MIP branching overhead */
+    SCIPsetLongintParam(scip, "limits/nodes", 1);
     /* Presolve off: preserves warm-start basis for reoptimization; no presolved copy per re-solve */
     SCIPsetIntParam(scip, "presolving/maxrounds", 0);
     /* Separators off: no cut-pool growth (no benefit for pure-LP FBA) */
@@ -30,11 +33,9 @@ SCIPSolver::SCIPSolver() : force_fresh_solve_(false) {
                     "Warning: failed to load SCIP params from %s; "
                     "using built-in defaults.\n",
                     pf);
-            scip_apply_builtin_defaults(scip);
         }
-    } else {
-        scip_apply_builtin_defaults(scip);
     }
+    scip_apply_modcell_defaults(scip);
 
     SCIP_CALL_EXC(SCIPcreateProbBasic(scip, "modcell"));
 }
@@ -52,6 +53,8 @@ SCIPSolver::~SCIPSolver() {
 int SCIPSolver::read_mps(const char *filename) {
     /* SCIPreadProb signature: SCIPreadProb(scip, filename, extension) - 3 args, extension can be NULL */
     SCIP_CALL_EXC( SCIPreadProb(scip, filename, NULL) );
+    /* SCIPreadProb resets limits/time to 1e30 (invalid in SCIP 10.x); re-apply ModCell defaults */
+    scip_apply_modcell_defaults(scip);
     return 0;
 }
 
@@ -89,6 +92,13 @@ int SCIPSolver::find_col(const char *name) {
 }
 
 void SCIPSolver::create_index() {
+    /* SCIPgetVars()/SCIPvarGetName() refer to the original problem; after SCIPsolve()
+     * the instance is in SOLVED stage and name lookup fails unless we reset first. */
+    SCIP_STAGE stage = SCIPgetStage(scip);
+    if (stage == SCIP_STAGE_SOLVED || stage == SCIP_STAGE_SOLVING) {
+        SCIP_CALL_EXC(SCIPfreeTransform(scip));
+    }
+
     col_name_cache.clear();
     SCIP_VAR **vars = SCIPgetVars(scip);
     int nvars = SCIPgetNVars(scip);
@@ -195,22 +205,19 @@ double SCIPSolver::get_col_prim(int col_idx) {
     if (col_idx < 0 || col_idx >= nvars) return 0.0;
 
     SCIP_VAR *var = vars[col_idx];
-
-    /* When force_fresh_solve_ is set, we require a truly fresh solution.
-     * Only accept values from SOLVED stage after a successful solve. */
     SCIP_STAGE stage = SCIPgetStage(scip);
 
-    /* Primary: use the LP relaxation value at the root node.
-     * SCIPvarGetLPSol is valid in SCIP_STAGE_SOLVING and SCIP_STAGE_SOLVED
-     * and is the correct API for pure-LP (no integer) problems. */
-    if (stage == SCIP_STAGE_SOLVED ||
-        (stage == SCIP_STAGE_SOLVING && !force_fresh_solve_)) {
+    if (stage != SCIP_STAGE_SOLVED &&
+        !(stage == SCIP_STAGE_SOLVING && !force_fresh_solve_))
+        return 0.0;
+
+    /* Primary: LP relaxation at root node (pure-LP FBA) */
+    if (SCIPgetLPSolstat(scip) == SCIP_LPSOLSTAT_OPTIMAL) {
         SCIP_Real lp_val = SCIPvarGetLPSol(var);
         if (lp_val != SCIP_INVALID) return (double)lp_val;
     }
 
-    /* Fallback: solution pool (populated when SCIP stores a primal solution).
-     * Only use if we're in SOLVED stage (meaning a solve actually completed). */
+    /* Fallback: stored primal solution */
     if (stage == SCIP_STAGE_SOLVED) {
         SCIP_SOL *sol = SCIPgetBestSol(scip);
         if (sol != NULL) return (double)SCIPgetSolVal(scip, sol, var);
@@ -230,7 +237,7 @@ int SCIPSolver::simplex() {
     }
 
     SCIP_CALL_EXC(SCIPsolve(scip));
-    return 0;
+    return (SCIPgetStatus(scip) == SCIP_STATUS_OPTIMAL) ? 0 : 1;
 }
 
 int SCIPSolver::get_status() {
