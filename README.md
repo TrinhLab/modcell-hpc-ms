@@ -157,6 +157,15 @@ Optional conversion check from repository root:
 
 - `mpirun -np 4 ./src/modcell3 /path/to/problem_dir output.pop [options]`
 
+## OpenMP (within each MPI rank)
+
+Production-network fitness evaluation is parallelized with OpenMP over model index `k`. Control thread count with `OMP_NUM_THREADS`:
+
+- `OMP_NUM_THREADS=1` — serial behavior (safe baseline for tests and debugging)
+- `OMP_NUM_THREADS=2` — typical when each MPI rank is allocated ~2 cores
+
+Each LP solver instance is kept single-threaded (see `solver_params/`). On a node, keep `(MPI ranks per node) × OMP_NUM_THREADS` within the cores allocated to the job. With `--verbose`, rank 0 prints the OpenMP thread count at startup.
+
 ## Solver Selection at Runtime
 
 Use `-l` or `--solver`:

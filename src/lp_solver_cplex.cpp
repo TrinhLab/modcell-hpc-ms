@@ -3,6 +3,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <stdexcept>
+#include <vector>
 
 static void cplex_apply_builtin_defaults(CPXENVptr env) {
     CPXsetintparam(env, CPXPARAM_ScreenOutput, CPX_OFF);
@@ -18,7 +19,7 @@ static void cplex_enforce_mpi_safety(CPXENVptr env) {
     CPXsetintparam(env, CPX_PARAM_THREADS, 1);
 }
 
-CPLEXSolver::CPLEXSolver() : cold_start_next_(false) {
+CPLEXSolver::CPLEXSolver() : cold_start_next_(false), cached_sense_(CPX_MIN), phase_(SOLVER_PHASE_GROWTH) {
     int status = 0;
     env = CPXopenCPLEX(&status);
     if (!env) {
@@ -193,6 +194,8 @@ double CPLEXSolver::get_col_prim(int col_idx) {
 }
 
 int CPLEXSolver::simplex() {
+    CPXsetintparam(env, CPX_PARAM_LPMETHOD,
+                   (phase_ == SOLVER_PHASE_NONGROWTH) ? CPX_ALG_PRIMAL : CPX_ALG_DUAL);
     /* Disable warm start (ADVIND) if cold-start was requested, then re-enable */
     if (cold_start_next_) {
         CPXsetintparam(env, CPX_PARAM_ADVIND, 0);
@@ -239,4 +242,33 @@ const char* CPLEXSolver::get_prob_name() {
     }
     
     return basename;
+}
+
+void CPLEXSolver::cache_objective() {
+    int n = CPXgetnumcols(env, lp);
+    cached_obj_.resize(static_cast<size_t>(n));
+    cached_sense_ = CPXgetobjsen(env, lp);
+    if (n > 0)
+        CPXgetobj(env, lp, cached_obj_.data(), 0, n - 1);
+}
+
+void CPLEXSolver::restore_objective() {
+    int n = static_cast<int>(cached_obj_.size());
+    if (n <= 0) return;
+    CPXchgobjsen(env, lp, cached_sense_);
+    CPXchgobj(env, lp, n, nullptr, cached_obj_.data());
+}
+
+void CPLEXSolver::set_min_product_objective(int prod_col_idx) {
+    int n = CPXgetnumcols(env, lp);
+    if (n <= 0) return;
+    std::vector<double> zeros(static_cast<size_t>(n), 0.0);
+    CPXchgobjsen(env, lp, CPX_MIN);
+    CPXchgobj(env, lp, n, nullptr, zeros.data());
+    double one = 1.0;
+    CPXchgobj(env, lp, 1, &prod_col_idx, &one);
+}
+
+void CPLEXSolver::set_phase(SolverPhase phase) {
+    phase_ = phase;
 }

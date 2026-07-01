@@ -47,7 +47,7 @@ enum class MigrationTopology {
 #define OBJ_TOL 0.015 		/* Tolerance value to consider two objectives different. Currently only look at two decimal digits, the 0.005 in the last place is for rounding */
 
 /* Parameters */
-#define PRINT_INTERVAL 10 	/* Generations interval when info is printed */
+#define DEFAULT_PRINT_INTERVAL 10  /* Default generations between progress log lines */
 
 /* Macros */
 #define SAFE_ALLOC(expr) if( (expr) == NULL) { printf("Memory allocation failed, exiting...\n"); exit(-1);}
@@ -135,6 +135,7 @@ struct MCproblem {
     unsigned int migration_size = 0;
     unsigned int migration_policy = 0;
     unsigned int migration_topology = 0;
+    unsigned int print_interval = DEFAULT_PRINT_INTERVAL; /* Log cumulative time every N generations */
 
     /* Other */
     int verbose = 0;
@@ -161,6 +162,7 @@ void set_blank_individual(MCproblem *mcp, Individual *indv);
 
 /* functions.cpp */
 void calculate_objectives(MCproblem *mcp, Individual *indv);
+void compute_no_deletion_objectives(MCproblem *mcp);
 void crossover(MCproblem *mcp, Individual *parent1, Individual *parent2, Individual *child1, Individual *child2);
 void mutation(MCproblem *mcp, Individual *indv);
 void enforce_module_constraints(MCproblem *mcp, Individual *indv);

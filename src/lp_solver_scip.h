@@ -6,6 +6,7 @@
 #include <map>
 #include <string>
 #include <stdexcept>
+#include <vector>
 
 /* 
  * SCIP_CALL_EXC - Macro for error-checking SCIP calls that can throw exceptions
@@ -27,6 +28,9 @@ private:
     SCIP *scip;
     std::map<std::string, int> col_name_cache;
     bool force_fresh_solve_;  // Flag to force complete re-solve (not warm-start)
+    std::vector<double> cached_obj_;
+    SCIP_OBJSENSE cached_sense_;
+    SolverPhase phase_;
 
 public:
     SCIPSolver();
@@ -46,6 +50,10 @@ public:
     virtual int simplex() override;
     virtual int get_status() override;
     virtual const char* get_prob_name() override;
+    virtual void cache_objective() override;
+    virtual void restore_objective() override;
+    virtual void set_min_product_objective(int prod_col_idx) override;
+    virtual void set_phase(SolverPhase phase) override;
 };
 
 #endif // LP_SOLVER_SCIP_H

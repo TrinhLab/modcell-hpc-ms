@@ -5,6 +5,7 @@
 #include "Highs.h"  /* HiGHS main header - assumes include path set to include/highs/ */
 #include <map>
 #include <string>
+#include <vector>
 
 /*
  * HiGHS solver implementation using the C++ API
@@ -14,6 +15,9 @@ class HighsSolver : public LPSolverImpl {
 private:
     Highs highs;  /* Main HiGHS solver object */
     std::map<std::string, int> col_name_cache;
+    std::vector<double> cached_obj_;
+    ObjSense cached_sense_;
+    SolverPhase phase_;
 
 public:
     HighsSolver();
@@ -33,6 +37,10 @@ public:
     virtual int simplex() override;
     virtual int get_status() override;
     virtual const char* get_prob_name() override;
+    virtual void cache_objective() override;
+    virtual void restore_objective() override;
+    virtual void set_min_product_objective(int prod_col_idx) override;
+    virtual void set_phase(SolverPhase phase) override;
 };
 
 #endif // LP_SOLVER_HIGHS_H

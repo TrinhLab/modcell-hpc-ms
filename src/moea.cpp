@@ -109,7 +109,8 @@ run_moea(MCproblem *mcp, Population *parent_population)
 
         run_time = (double)(clock() - begin) / CLOCKS_PER_SEC;
 
-        if (mcp->verbose && ( (n_generations-1) % PRINT_INTERVAL == 0))
+        if (mcp->verbose && mcp->print_interval > 0
+            && ((n_generations - 1) % mcp->print_interval == 0))
             printf("PE: %i\t Generation:%i\t Time:%.1fs\n", mpi_pe, n_generations-1, run_time);
 
         if (run_time > mcp->max_run_time) {

@@ -2,6 +2,7 @@
 #include "lp_solver_params.h"
 #include <cstring>
 #include <stdexcept>
+#include <vector>
 
 static void highs_apply_builtin_defaults(Highs &highs) {
     highs.setOptionValue("output_flag", false);
@@ -12,7 +13,7 @@ static void highs_apply_builtin_defaults(Highs &highs) {
     highs.setOptionValue("presolve", "off");
 }
 
-HighsSolver::HighsSolver() {
+HighsSolver::HighsSolver() : cached_sense_(ObjSense::kMinimize), phase_(SOLVER_PHASE_GROWTH) {
     highs_apply_builtin_defaults(highs);
 
     if (const char *pf = solver_get_param_file()) {
@@ -182,6 +183,9 @@ double HighsSolver::get_col_prim(int col_idx) {
 }
 
 int HighsSolver::simplex() {
+    highs.setOptionValue("simplex_strategy",
+        (phase_ == SOLVER_PHASE_NONGROWTH) ? kSimplexStrategyPrimal : kSimplexStrategyDual);
+
     HighsStatus status = highs.run();
 
     /* If warm-start failed (non-optimal, non-infeasible, non-unbounded),
@@ -230,4 +234,30 @@ const char* HighsSolver::get_prob_name() {
     const HighsLp& lp = highs.getLp();
     name_cache = lp.model_name_;
     return name_cache.c_str();
+}
+
+void HighsSolver::cache_objective() {
+    const HighsLp& lp = highs.getLp();
+    cached_obj_ = lp.col_cost_;
+    cached_sense_ = lp.sense_;
+}
+
+void HighsSolver::restore_objective() {
+    if (cached_obj_.empty()) return;
+    highs.changeObjectiveSense(cached_sense_);
+    highs.changeColsCost(0, static_cast<HighsInt>(cached_obj_.size()) - 1, cached_obj_.data());
+}
+
+void HighsSolver::set_min_product_objective(int prod_col_idx) {
+    const HighsLp& lp = highs.getLp();
+    int n = lp.num_col_;
+    if (n <= 0) return;
+    std::vector<double> costs(static_cast<size_t>(n), 0.0);
+    costs[static_cast<size_t>(prod_col_idx)] = 1.0;
+    highs.changeObjectiveSense(ObjSense::kMinimize);
+    highs.changeColsCost(0, n - 1, costs.data());
+}
+
+void HighsSolver::set_phase(SolverPhase phase) {
+    phase_ = phase;
 }

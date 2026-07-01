@@ -51,6 +51,17 @@ Example parameter sets are in [`solver_params/`](solver_params/):
 
 See [`solver_params/README.md`](solver_params/README.md) for details.
 
+### OpenMP thread count
+
+ModCell-HPC3 is built with OpenMP and parallelizes the loop over production networks inside each MPI rank. Set `OMP_NUM_THREADS` in the job environment:
+
+| Setting | Use |
+|---|---|
+| `OMP_NUM_THREADS=1` | Serial per-rank evaluation (default safe baseline) |
+| `OMP_NUM_THREADS=2` | Typical when each rank uses ~2 cores |
+
+LP solver internal threads remain at **1** (enforced in code and `solver_params/`). Ensure `(MPI ranks per node) × OMP_NUM_THREADS` does not exceed cores per node.
+
 ### View All Options
 
 ```bash

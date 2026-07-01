@@ -13,6 +13,9 @@
 #include <algorithm>
 #include <memory>
 #include "modcell.h"
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 void copy_individual(Individual *indv_source, Individual *indv_dest);
 void swap_individual(Individual *indv_a, Individual *indv_b);
@@ -23,6 +26,20 @@ void mutation(MCproblem *mcp, Individual *indv);
 void enforce_module_constraints(MCproblem *mcp, Individual *indv);
 void calculate_objectives(MCproblem *mcp, Individual *indv);
 void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bound);
+
+static bool solve_lp_optimal(LPSolver *solver) {
+    if (solver_simplex(solver) == 0 && solver_get_status(solver) == SOLVER_OPTIMAL)
+        return true;
+    solver_reset_basis(solver);
+    return solver_simplex(solver) == 0 && solver_get_status(solver) == SOLVER_OPTIMAL;
+}
+
+static void restore_deleted_bounds(MCproblem *mcp, LPproblem *lp, int *change_bound) {
+    for (int j = 0; j < static_cast<int>(mcp->n_vars); j++)
+        if (change_bound[j])
+            solver_set_col_bnds(lp->solver, lp->cand_col_idx[j], lp->cand_col_type[j],
+                                lp->cand_og_lb[j], lp->cand_og_ub[j]);
+}
 
 
 /**
@@ -250,6 +267,22 @@ enforce_module_constraints(MCproblem *mcp, Individual *indv)
     }
 }
 
+void compute_no_deletion_objectives(MCproblem *mcp)
+{
+    Individual tmp;
+    tmp.deletions.assign(mcp->n_vars, !DELETED_RXN);
+    if (mcp->use_modules)
+        tmp.modules.assign(mcp->n_models * mcp->n_vars, 0);
+    tmp.objectives.resize(mcp->n_models);
+    tmp.penalty_objectives.resize(mcp->n_models);
+
+    std::unique_ptr<int[]> change_bound(new int[mcp->n_vars]);
+    for (int k = 0; k < static_cast<int>(mcp->n_models); k++) {
+        calculate_objective(mcp, &tmp, k, change_bound.get());
+        mcp->lps[k].no_deletion_objective = tmp.objectives[k];
+    }
+}
+
 /* Evaluate all n_models production networks for one individual and store results
  * in indv->objectives[k] and indv->penalty_objectives[k] for k = 0..n_models-1.
  *
@@ -270,8 +303,7 @@ void
 calculate_objectives(MCproblem *mcp, Individual *indv)
 {
     LPproblem *lp;
-    int j,k,n_deletions=0;
-    std::unique_ptr<int[]> change_bound(new int[mcp->n_vars]);
+    int j, k, n_deletions = 0;
 
     /* Preliminary evaluation */
     for (j=0; j < static_cast<int>(mcp->n_vars); j++)
@@ -287,14 +319,18 @@ calculate_objectives(MCproblem *mcp, Individual *indv)
         return;
     }
 
-    /* Objective calculation */
-    for (k=0; k < static_cast<int>(mcp->n_models); k++) {
-        calculate_objective(mcp, indv, k, change_bound.get());
-        /* Calculate penalty objectives (note that module reaction constraints are strictly enforced by genetic operators) */
-        if (n_deletions > static_cast<int>(mcp->alpha))
-            indv->penalty_objectives[k] = indv->objectives[k]/n_deletions;
-        else
-            indv->penalty_objectives[k] = indv->objectives[k];
+    /* Objective calculation — parallel over k; each lps[k] has its own solver */
+#pragma omp parallel if(static_cast<int>(mcp->n_models) > 1)
+    {
+        std::unique_ptr<int[]> change_bound(new int[mcp->n_vars]);
+#pragma omp for schedule(static)
+        for (k = 0; k < static_cast<int>(mcp->n_models); k++) {
+            calculate_objective(mcp, indv, k, change_bound.get());
+            if (n_deletions > static_cast<int>(mcp->alpha))
+                indv->penalty_objectives[k] = indv->objectives[k] / n_deletions;
+            else
+                indv->penalty_objectives[k] = indv->objectives[k];
+        }
     }
 }
 
@@ -342,52 +378,47 @@ void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bo
                     && lp->max_prod_non_growth > 0 && lp->bio_col_idx > 0;
 
     if (use_sgcp) {
-        /* sGCP: Calculate both growth and non-growth phase objectives */
-        
-        /* Phase 1: Growth phase - maximize biomass and get product flux (rpg) */
-        if ((solver_simplex(lp->solver) == 0) && (solver_get_status(lp->solver) == SOLVER_OPTIMAL)) {
+        /* sGCP: growth-phase product (rpg) then min product at biomass=0 (rpng) */
+
+        solver_set_phase(lp->solver, SOLVER_PHASE_GROWTH);
+        if (solve_lp_optimal(lp->solver))
             rpg = solver_get_col_prim(lp->solver, lp->prod_col_idx);
-        } else {
+        else
             rpg = 0;
+
+        if (rpg <= 0.000001) {
+            indv->objectives[k] = 0.0;
+            restore_deleted_bounds(mcp, lp, change_bound);
+            return;
         }
-        
-        /* Phase 2: Non-growth phase - set biomass to 0 and get product flux (rpng) */
-        /* Save original biomass bounds */
+
         orig_bio_col_type = solver_get_col_type(lp->solver, lp->bio_col_idx);
         orig_bio_lb = solver_get_col_lb(lp->solver, lp->bio_col_idx);
         orig_bio_ub = solver_get_col_ub(lp->solver, lp->bio_col_idx);
-        
-        /* Set biomass to 0 for non-growth phase */
-        solver_set_col_bnds(lp->solver, lp->bio_col_idx, BOUND_FIXED, 0.0, 0.0);
-        
-        /* Cold-start for phase 2: the phase-1 basis is likely dual-infeasible after biomass=0 */
-        solver_reset_basis(lp->solver);
 
-        if ((solver_simplex(lp->solver) == 0) && (solver_get_status(lp->solver) == SOLVER_OPTIMAL)) {
+        solver_set_col_bnds(lp->solver, lp->bio_col_idx, BOUND_FIXED, 0.0, 0.0);
+        solver_set_min_product_objective(lp->solver, lp->prod_col_idx);
+        solver_set_phase(lp->solver, SOLVER_PHASE_NONGROWTH);
+
+        if (solve_lp_optimal(lp->solver))
             rpng = solver_get_col_prim(lp->solver, lp->prod_col_idx);
-        } else {
+        else
             rpng = 0;
-        }
-        
-        /* Restore original biomass bounds */
+
         solver_set_col_bnds(lp->solver, lp->bio_col_idx, orig_bio_col_type, orig_bio_lb, orig_bio_ub);
-        
-        /* Calculate sGCP objective: (rpg/max_prod_growth) * (rpng/max_prod_non_growth) */
+        solver_restore_objective(lp->solver);
+        solver_set_phase(lp->solver, SOLVER_PHASE_GROWTH);
+
         indv->objectives[k] = (rpg / lp->max_prod_growth) * (rpng / lp->max_prod_non_growth);
-        
+
     } else {
-        /* Default: wGCP - maximize biomass and normalize by max_prod_growth */
-        if ((solver_simplex(lp->solver) == 0) && (solver_get_status(lp->solver) == SOLVER_OPTIMAL)) {
+        /* wGCP: normalized product flux in growth phase */
+        solver_set_phase(lp->solver, SOLVER_PHASE_GROWTH);
+        if (solve_lp_optimal(lp->solver))
             indv->objectives[k] = solver_get_col_prim(lp->solver, lp->prod_col_idx) / lp->max_prod_growth;
-        } else {
-            indv->objectives[k] = 0; /* TODO: Consider using UNKNOWN_OBJ (-1) to distinguish infeasible
-                                       * from zero-flux solutions.  Currently both map to 0, which is
-                                       * treated as a valid (but poor) objective value. */
-        }
+        else
+            indv->objectives[k] = 0;
     }
 
-    /* Reset bounds for deleted reactions */
-    for (j=0; j < static_cast<int>(mcp->n_vars); j++)
-        if(change_bound[j])
-	    solver_set_col_bnds(lp->solver, lp->cand_col_idx[j], lp->cand_col_type[j], lp->cand_og_lb[j], lp->cand_og_ub[j]);
+    restore_deleted_bounds(mcp, lp, change_bound);
 }

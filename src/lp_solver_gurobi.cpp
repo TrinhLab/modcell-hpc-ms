@@ -1,6 +1,7 @@
 #include "lp_solver_gurobi.h"
 #include "lp_solver_params.h"
 #include <cstring>
+#include <vector>
 
 static void gurobi_apply_builtin_defaults(GRBEnv *env) {
     env->set(GRB_IntParam_OutputFlag, 0);
@@ -21,7 +22,7 @@ static void gurobi_enforce_mpi_safety(GRBEnv *env) {
     env->set(GRB_IntParam_Threads, 1);
 }
 
-GurobiSolver::GurobiSolver() {
+GurobiSolver::GurobiSolver() : cached_sense_(GRB_MINIMIZE), phase_(SOLVER_PHASE_GROWTH) {
     try {
         env = new GRBEnv(true);
         gurobi_apply_builtin_defaults(env);
@@ -213,5 +214,56 @@ const char* GurobiSolver::get_prob_name() {
     } catch (GRBException &e) {
         fprintf(stderr, "Gurobi error getting prob name: %s\n", e.getMessage().c_str());
         return "unknown";
+    }
+}
+
+void GurobiSolver::cache_objective() {
+    try {
+        cached_sense_ = model->get(GRB_IntAttr_ModelSense);
+        int n = model->get(GRB_IntAttr_NumVars);
+        cached_obj_.resize(static_cast<size_t>(n));
+        GRBVar *vars = model->getVars();
+        for (int i = 0; i < n; i++)
+            cached_obj_[static_cast<size_t>(i)] = vars[i].get(GRB_DoubleAttr_Obj);
+        delete[] vars;
+    } catch (GRBException &e) {
+        fprintf(stderr, "Gurobi error caching objective: %s\n", e.getMessage().c_str());
+    }
+}
+
+void GurobiSolver::restore_objective() {
+    try {
+        model->set(GRB_IntAttr_ModelSense, cached_sense_);
+        GRBVar *vars = model->getVars();
+        for (size_t i = 0; i < cached_obj_.size(); i++)
+            vars[i].set(GRB_DoubleAttr_Obj, cached_obj_[i]);
+        delete[] vars;
+        model->update();
+    } catch (GRBException &e) {
+        fprintf(stderr, "Gurobi error restoring objective: %s\n", e.getMessage().c_str());
+    }
+}
+
+void GurobiSolver::set_min_product_objective(int prod_col_idx) {
+    try {
+        int n = model->get(GRB_IntAttr_NumVars);
+        GRBVar *vars = model->getVars();
+        for (int i = 0; i < n; i++)
+            vars[i].set(GRB_DoubleAttr_Obj, 0.0);
+        vars[prod_col_idx].set(GRB_DoubleAttr_Obj, 1.0);
+        delete[] vars;
+        model->set(GRB_IntAttr_ModelSense, GRB_MINIMIZE);
+        model->update();
+    } catch (GRBException &e) {
+        fprintf(stderr, "Gurobi error setting min-product objective: %s\n", e.getMessage().c_str());
+    }
+}
+
+void GurobiSolver::set_phase(SolverPhase phase) {
+    phase_ = phase;
+    try {
+        env->set(GRB_IntParam_Method, (phase_ == SOLVER_PHASE_NONGROWTH) ? 0 : 1);
+    } catch (GRBException &e) {
+        fprintf(stderr, "Gurobi error setting phase: %s\n", e.getMessage().c_str());
     }
 }

@@ -1,6 +1,7 @@
 #include "lp_solver_mosek.h"
 #include "lp_solver_params.h"
 #include <cstring>
+#include <vector>
 
 static void MSKAPI print_str(void *handle, const char str[]) {
     /* Silent callback */
@@ -18,7 +19,9 @@ static void mosek_enforce_mpi_safety(MSKtask_t task) {
     MSK_putintparam(task, MSK_IPAR_NUM_THREADS, 1);
 }
 
-MOSEKSolver::MOSEKSolver() : cold_start_next_(false) {
+MOSEKSolver::MOSEKSolver() : cold_start_next_(false),
+                             cached_sense_(MSK_OBJECTIVE_SENSE_MINIMIZE),
+                             phase_(SOLVER_PHASE_GROWTH) {
     MSKrescodee r = MSK_makeenv(&env, nullptr);
     if (r != MSK_RES_OK) {
         fprintf(stderr, "MOSEK error: Failed to create environment\n");
@@ -168,6 +171,11 @@ double MOSEKSolver::get_col_prim(int col_idx) {
 }
 
 int MOSEKSolver::simplex() {
+    MSKoptimizertypee opt = (phase_ == SOLVER_PHASE_NONGROWTH)
+        ? MSK_OPTIMIZER_PRIMAL_SIMPLEX
+        : MSK_OPTIMIZER_DUAL_SIMPLEX;
+    MSK_putintparam(task, MSK_IPAR_OPTIMIZER, opt);
+
     /* Disable hot-start if cold-start was requested, then re-enable */
     if (cold_start_next_) {
         MSK_putintparam(task, MSK_IPAR_SIM_HOTSTART, MSK_SIM_HOTSTART_NONE);
@@ -220,4 +228,34 @@ const char* MOSEKSolver::get_prob_name() {
     }
     
     return basename;
+}
+
+void MOSEKSolver::cache_objective() {
+    MSK_getobjsense(task, &cached_sense_);
+    MSKint32t numvar = 0;
+    MSK_getnumvar(task, &numvar);
+    cached_obj_.resize(static_cast<size_t>(numvar));
+    for (MSKint32t j = 0; j < numvar; j++) {
+        double cj = 0.0;
+        MSK_getcj(task, j, &cj);
+        cached_obj_[static_cast<size_t>(j)] = cj;
+    }
+}
+
+void MOSEKSolver::restore_objective() {
+    MSK_putobjsense(task, cached_sense_);
+    for (MSKint32t j = 0; j < static_cast<MSKint32t>(cached_obj_.size()); j++)
+        MSK_putcj(task, j, cached_obj_[static_cast<size_t>(j)]);
+}
+
+void MOSEKSolver::set_min_product_objective(int prod_col_idx) {
+    MSKint32t numvar = 0;
+    MSK_getnumvar(task, &numvar);
+    MSK_putobjsense(task, MSK_OBJECTIVE_SENSE_MINIMIZE);
+    for (MSKint32t j = 0; j < numvar; j++)
+        MSK_putcj(task, j, (j == prod_col_idx) ? 1.0 : 0.0);
+}
+
+void MOSEKSolver::set_phase(SolverPhase phase) {
+    phase_ = phase;
 }

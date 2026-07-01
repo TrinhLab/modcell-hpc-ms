@@ -137,6 +137,11 @@ ifeq ($(link), dynamic)
 	LIBS = -L$(GLPK_LIB) -lglpk
 endif
 
+# OpenMP: parallelize calculate_objectives() over production networks (lps[k]).
+# Runtime thread count is controlled via OMP_NUM_THREADS (1 = serial behavior).
+CXXFLAGS += -fopenmp
+LIBS += -fopenmp
+
 SRC_BASE = modcell.cpp functions.cpp init.cpp module_minimizer.cpp deletion_minimizer.cpp moea.cpp pcg_basic.cpp lp_solver.cpp lp_solver_params.cpp lp_solver_glpk.cpp
 SRC = $(SRC_BASE) $(SRC_EXTRA)
 ODIR = obj

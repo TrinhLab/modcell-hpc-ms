@@ -5,12 +5,16 @@
 #include "gurobi_c++.h"
 #include <map>
 #include <string>
+#include <vector>
 
 class GurobiSolver : public LPSolverImpl {
 private:
     GRBEnv *env;
     GRBModel *model;
     std::map<std::string, int> col_name_cache;
+    std::vector<double> cached_obj_;
+    int cached_sense_;
+    SolverPhase phase_;
 
 public:
     GurobiSolver();
@@ -30,6 +34,10 @@ public:
     virtual int simplex() override;
     virtual int get_status() override;
     virtual const char* get_prob_name() override;
+    virtual void cache_objective() override;
+    virtual void restore_objective() override;
+    virtual void set_min_product_objective(int prod_col_idx) override;
+    virtual void set_phase(SolverPhase phase) override;
 };
 
 #endif // LP_SOLVER_GUROBI_H

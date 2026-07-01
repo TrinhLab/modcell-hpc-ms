@@ -7,6 +7,9 @@
 #include "modcell.h"
 #include <argp.h>
 #include <error.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 #if MIN_LOG
     #include <unistd.h>
     #include <sys/types.h>
@@ -70,6 +73,7 @@ static char args_doc[] = "PROBLEM_DIR OUTPUT_FILE";
 #define OPT_MINIMIZE_DELETIONS  2     /* --deletion_minimizer */
 #define OPT_DELETION_PRIORITY  3      /* --deletion_priority */
 #define OPT_SOLVER_PARAMS_DIR  4      /* --solver-params-dir */
+#define OPT_PRINT_INTERVAL  5         /* --print-interval */
 
 /* The options we understand. */
 static struct argp_option options[] = {
@@ -90,6 +94,7 @@ static struct argp_option options[] = {
   {"migration_policy",          'p', "INT",       0, "0: replace_bottom, the top individuals are sent and the bottom replaced, 1, :replace_sent, the top individuals are sent and replaced; 2, random, Random individuals are sent and replaced. Option 0 maintains the sent individuals in the original population, 1 or 2 do not." },
   {"max_run_time",              't', "INT",       0, "Wall-clock run time in seconds for the main MOEA loop (allow some extra time for IO)" },
   {"n_generations",             'n', "INT",       0, "Maximum number of generations" },
+  {"print-interval",            OPT_PRINT_INTERVAL, "INT", 0, "Log cumulative run time every N generations (default 10; use 1 for every generation)" },
   {"minimize_modules",               OPT_MINIMIZE_MR ,0, 0, "Run module reaction minimizer instead of MOEA"},
   {"deletion_minimizer",            OPT_MINIMIZE_DELETIONS ,0, 0, "Run deletion minimizer instead of MOEA"},
   {"deletion_priority",             OPT_DELETION_PRIORITY, "STRING", 0, "Production network name to prioritize during deletion minimization (only that network's objective is checked). Use with --deletion_minimizer."},
@@ -101,7 +106,7 @@ struct arguments
 {
   char *args[2];     /* arg1 and arg2 */
   char *objective_type, *initial_population, *solver, *deletion_priority, *solver_params_dir;
-  int alpha, beta, seed, max_run_time, migration_interval, population_size, verbose, n_generations, migration_policy, migration_topology, minimize_modules, minimize_deletions;
+  int alpha, beta, seed, max_run_time, migration_interval, population_size, verbose, n_generations, migration_policy, migration_topology, minimize_modules, minimize_deletions, print_interval;
   float crossover_probability, mutation_probability, migration_fraction;
 };
 
@@ -165,6 +170,9 @@ parse_opt (int key, char *arg, struct argp_state *state)
     case 'n':
       arguments->n_generations = atoi(arg);
       break;
+    case OPT_PRINT_INTERVAL:
+      arguments->print_interval = atoi(arg);
+      break;
     case OPT_MINIMIZE_MR:
       arguments->minimize_modules = 1;
       break;
@@ -215,6 +223,9 @@ load_parameters(MCproblem *mcp, struct arguments *arguments)
     mcp->n_generations = arguments->n_generations;
     mcp->migration_topology = arguments->migration_topology;
     mcp->migration_policy = arguments->migration_policy;
+    mcp->print_interval = (arguments->print_interval > 0)
+        ? static_cast<unsigned int>(arguments->print_interval)
+        : DEFAULT_PRINT_INTERVAL;
     /* Indicate if module reactions are used */
     mcp->use_modules = arguments->beta > 0;
 }
@@ -273,6 +284,7 @@ read_problem(const char *problem_dir_path)
 
             lp = &(mcp.lps[k]);
             solver_read_mps(lp->solver, prob_path);
+            solver_cache_objective(lp->solver);
             /* Construct an initial basis and solve once (wild-type, no deletions) so that
              * all subsequent per-individual LP evaluations start from a warm basis.
              * This significantly reduces simplex iterations across the entire MOEA run. */
@@ -343,10 +355,6 @@ read_problem(const char *problem_dir_path)
             /* Cleanup */
             solver_delete_index(lp->solver);
         free_charlist(ncandfile);
-
-        /* Objective values without deletions */
-        solver_simplex(lp->solver);
-        lp->no_deletion_objective = solver_get_col_prim(lp->solver, lp->prod_col_idx)/lp->max_prod_growth; //FIXME: Assumes wGCP. Needs to be calculated after parameters are parsed.
     }
 
     return mcp;
@@ -632,6 +640,7 @@ main (int argc, char **argv)
     arguments.migration_fraction = 0.1;
     arguments.max_run_time = 10000000;
     arguments.n_generations = 500;
+    arguments.print_interval = DEFAULT_PRINT_INTERVAL;
     arguments.migration_policy = 0;
     arguments.migration_topology = 0;
     arguments.minimize_modules = 0;
@@ -646,6 +655,10 @@ main (int argc, char **argv)
     MPI_Comm_rank(MPI_COMM_WORLD, &mpi_pe);
 
     if (mpi_pe == 0) printf("Comm size: %d.\n", mpi_comm_size);
+#ifdef _OPENMP
+    if (mpi_pe == 0 && arguments.verbose)
+        printf("OpenMP threads: %d\n", omp_get_max_threads());
+#endif
 
     /* Initialize solver based on user selection */
     SolverType solver_type = SOLVER_GLPK;
@@ -678,6 +691,7 @@ main (int argc, char **argv)
 
     MCproblem mcp = read_problem(arguments.args[0]);
     load_parameters(&mcp, &arguments);
+    compute_no_deletion_objectives(&mcp);
     fflush(stdout);
 
     /* Seed the global PCG32 RNG.  Adding mpi_pe to the user-supplied seed gives each

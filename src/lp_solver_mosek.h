@@ -4,12 +4,16 @@
 #include "lp_solver_interface.h"
 #include "mosek.h"
 #include <stdexcept>
+#include <vector>
 
 class MOSEKSolver : public LPSolverImpl {
 private:
     MSKenv_t env;
     MSKtask_t task;
     bool cold_start_next_;
+    std::vector<double> cached_obj_;
+    MSKobjsensee cached_sense_;
+    SolverPhase phase_;
 
 public:
     MOSEKSolver();
@@ -29,6 +33,10 @@ public:
     virtual int simplex() override;
     virtual int get_status() override;
     virtual const char* get_prob_name() override;
+    virtual void cache_objective() override;
+    virtual void restore_objective() override;
+    virtual void set_min_product_objective(int prod_col_idx) override;
+    virtual void set_phase(SolverPhase phase) override;
 };
 
 #endif // LP_SOLVER_MOSEK_H

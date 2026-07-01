@@ -2,6 +2,7 @@
 #include "lp_solver_params.h"
 #include "scip/scipdefplugins.h"
 #include <cstring>
+#include <vector>
 
 static void scip_apply_modcell_defaults(SCIP *scip) {
     SCIPsetMessagehdlrQuiet(scip, TRUE);
@@ -22,7 +23,8 @@ static void scip_apply_modcell_defaults(SCIP *scip) {
     SCIPsetCharParam(scip, "lp/resolvealgorithm", 'd');
 }
 
-SCIPSolver::SCIPSolver() : force_fresh_solve_(false) {
+SCIPSolver::SCIPSolver() : force_fresh_solve_(false), cached_sense_(SCIP_OBJSENSE_MINIMIZE),
+                           phase_(SOLVER_PHASE_GROWTH) {
     SCIP_CALL_EXC(SCIPcreate(&scip));
     SCIP_CALL_EXC(SCIPincludeDefaultPlugins(scip));
 
@@ -236,6 +238,10 @@ int SCIPSolver::simplex() {
         }
     }
 
+    const char algo = (phase_ == SOLVER_PHASE_NONGROWTH) ? 'p' : 'd';
+    SCIPsetCharParam(scip, "lp/initalgorithm", algo);
+    SCIPsetCharParam(scip, "lp/resolvealgorithm", algo);
+
     SCIP_CALL_EXC(SCIPsolve(scip));
     return (SCIPgetStatus(scip) == SCIP_STATUS_OPTIMAL) ? 0 : 1;
 }
@@ -276,4 +282,41 @@ int SCIPSolver::get_status() {
 
 const char* SCIPSolver::get_prob_name() {
     return SCIPgetProbName(scip);
+}
+
+static void scip_free_transform_if_needed(SCIP *scip) {
+    SCIP_STAGE stage = SCIPgetStage(scip);
+    if (stage == SCIP_STAGE_SOLVED || stage == SCIP_STAGE_SOLVING || stage == SCIP_STAGE_TRANSFORMED) {
+        SCIP_CALL_EXC(SCIPfreeTransform(scip));
+    }
+}
+
+void SCIPSolver::cache_objective() {
+    cached_sense_ = SCIPgetObjsense(scip);
+    SCIP_VAR **vars = SCIPgetVars(scip);
+    int nvars = SCIPgetNVars(scip);
+    cached_obj_.resize(static_cast<size_t>(nvars));
+    for (int i = 0; i < nvars; i++)
+        cached_obj_[static_cast<size_t>(i)] = SCIPvarGetObj(vars[i]);
+}
+
+void SCIPSolver::restore_objective() {
+    scip_free_transform_if_needed(scip);
+    SCIPsetObjsense(scip, cached_sense_);
+    SCIP_VAR **vars = SCIPgetVars(scip);
+    for (size_t i = 0; i < cached_obj_.size(); i++)
+        SCIP_CALL_EXC(SCIPchgVarObj(scip, vars[i], cached_obj_[i]));
+}
+
+void SCIPSolver::set_min_product_objective(int prod_col_idx) {
+    scip_free_transform_if_needed(scip);
+    SCIPsetObjsense(scip, SCIP_OBJSENSE_MINIMIZE);
+    SCIP_VAR **vars = SCIPgetVars(scip);
+    int nvars = SCIPgetNVars(scip);
+    for (int i = 0; i < nvars; i++)
+        SCIP_CALL_EXC(SCIPchgVarObj(scip, vars[i], (i == prod_col_idx) ? 1.0 : 0.0));
+}
+
+void SCIPSolver::set_phase(SolverPhase phase) {
+    phase_ = phase;
 }

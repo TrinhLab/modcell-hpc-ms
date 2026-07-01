@@ -31,6 +31,12 @@ enum SolverType {
     SOLVER_MOSEK = 5
 };
 
+/* LP solve phase for sGCP (growth vs non-growth) */
+enum SolverPhase {
+    SOLVER_PHASE_GROWTH = 0,
+    SOLVER_PHASE_NONGROWTH = 1
+};
+
 /* Abstract base class for LP solvers */
 class LPSolverImpl {
 public:
@@ -54,6 +60,12 @@ public:
     /* Problem solving */
     virtual int simplex() = 0;
     virtual int get_status() = 0;
+
+    /* Objective management (sGCP phase-2 min-product) */
+    virtual void cache_objective() = 0;
+    virtual void restore_objective() = 0;
+    virtual void set_min_product_objective(int prod_col_idx) = 0;
+    virtual void set_phase(SolverPhase phase) = 0;
     
     /* Problem info */
     virtual const char* get_prob_name() = 0;
@@ -89,6 +101,12 @@ void solver_reset_basis(LPSolver *solver);
 /* Problem solving */
 int solver_simplex(LPSolver *solver);
 int solver_get_status(LPSolver *solver);
+
+/* Objective management */
+void solver_cache_objective(LPSolver *solver);
+void solver_restore_objective(LPSolver *solver);
+void solver_set_min_product_objective(LPSolver *solver, int prod_col_idx);
+void solver_set_phase(LPSolver *solver, SolverPhase phase);
 
 /* Problem info */
 const char* solver_get_prob_name(LPSolver *solver);

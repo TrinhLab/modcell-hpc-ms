@@ -3,10 +3,14 @@
 
 #include "lp_solver_interface.h"
 #include <glpk.h>
+#include <vector>
 
 class GLPKSolver : public LPSolverImpl {
 private:
     glp_prob *prob;
+    std::vector<double> cached_obj_;
+    int cached_obj_dir_;
+    SolverPhase phase_;
 
 public:
     GLPKSolver();
@@ -26,6 +30,10 @@ public:
     virtual int simplex() override;
     virtual int get_status() override;
     virtual const char* get_prob_name() override;
+    virtual void cache_objective() override;
+    virtual void restore_objective() override;
+    virtual void set_min_product_objective(int prod_col_idx) override;
+    virtual void set_phase(SolverPhase phase) override;
 };
 
 #endif // LP_SOLVER_GLPK_H

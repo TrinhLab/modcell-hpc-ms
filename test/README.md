@@ -50,3 +50,7 @@ Test tools:
 These tests verify that all LP solvers run without crashes. No MATLAB validation is performed.
 
 - 13: Quick solver smoke test — runs both wGCP and sGCP with all solvers (glpk, gurobi, cplex, highs, scip, mosek) on ecoli-gem. Verifies clean exit, non-empty output, successful CSV conversion, and (for SCIP) nonzero objectives matching GLPK reference output from the same seed/settings via `check_scip_objectives.py`.
+
+  OpenMP correctness (optional): `bash test/13/test_openmp.sh` runs ecoli-gem wGCP with GLPK at `OMP_NUM_THREADS=1` vs `2` and compares CSV objectives. Run existing test 13 with `OMP_NUM_THREADS=1` to confirm the OpenMP-linked binary still passes the solver smoke suite.
+
+  sGCP smoke (optional): `bash test/13/test_sgcp.sh` runs ecoli-gem sGCP with GLPK and asserts at least one nonzero objective (min-product phase-2 formulation).

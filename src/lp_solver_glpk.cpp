@@ -1,7 +1,7 @@
 #include "lp_solver_glpk.h"
 #include <cstring>
 
-GLPKSolver::GLPKSolver() {
+GLPKSolver::GLPKSolver() : cached_obj_dir_(GLP_MIN), phase_(SOLVER_PHASE_GROWTH) {
     prob = glp_create_prob();
 }
 
@@ -68,11 +68,38 @@ double GLPKSolver::get_col_prim(int col_idx) {
     return glp_get_col_prim(prob, col_idx + 1);
 }
 
+void GLPKSolver::cache_objective() {
+    int n = glp_get_num_cols(prob);
+    cached_obj_.resize(static_cast<size_t>(n));
+    for (int j = 1; j <= n; j++)
+        cached_obj_[static_cast<size_t>(j - 1)] = glp_get_obj_coef(prob, j);
+    cached_obj_dir_ = glp_get_obj_dir(prob);
+}
+
+void GLPKSolver::restore_objective() {
+    for (size_t j = 0; j < cached_obj_.size(); j++)
+        glp_set_obj_coef(prob, static_cast<int>(j) + 1, cached_obj_[j]);
+    glp_set_obj_dir(prob, cached_obj_dir_);
+}
+
+void GLPKSolver::set_min_product_objective(int prod_col_idx) {
+    int n = glp_get_num_cols(prob);
+    for (int j = 1; j <= n; j++)
+        glp_set_obj_coef(prob, j, 0.0);
+    glp_set_obj_coef(prob, prod_col_idx + 1, 1.0);
+    glp_set_obj_dir(prob, GLP_MIN);
+}
+
+void GLPKSolver::set_phase(SolverPhase phase) {
+    phase_ = phase;
+}
+
 int GLPKSolver::simplex() {
     glp_smcp param;
     glp_init_smcp(&param);
     param.msg_lev = GLP_MSG_OFF;
     param.tm_lim = 1000000000;  /* ~11.5 days per-LP (effectively unlimited) */
+    param.meth = (phase_ == SOLVER_PHASE_NONGROWTH) ? GLP_PRIMAL : GLP_DUALP;
 
     int ret = glp_simplex(prob, &param);
     

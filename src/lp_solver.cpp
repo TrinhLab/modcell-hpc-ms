@@ -225,3 +225,23 @@ const char* solver_get_prob_name(LPSolver *solver) {
     if (!solver || !solver->impl) return "unknown";
     return solver->impl->get_prob_name();
 }
+
+void solver_cache_objective(LPSolver *solver) {
+    if (!solver || !solver->impl) return;
+    solver->impl->cache_objective();
+}
+
+void solver_restore_objective(LPSolver *solver) {
+    if (!solver || !solver->impl) return;
+    solver->impl->restore_objective();
+}
+
+void solver_set_min_product_objective(LPSolver *solver, int prod_col_idx) {
+    if (!solver || !solver->impl) return;
+    solver->impl->set_min_product_objective(prod_col_idx);
+}
+
+void solver_set_phase(LPSolver *solver, SolverPhase phase) {
+    if (!solver || !solver->impl) return;
+    solver->impl->set_phase(phase);
+}
