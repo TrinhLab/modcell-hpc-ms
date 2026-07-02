@@ -82,7 +82,7 @@ static struct argp_option options[] = {
   {"objective_type",            'd', "STRING",    0, "Design objective. Current options are \"wgcp\", \"sGCP\" " },
   {"alpha",                     'a', "INT",       0, "Max. number of deletions" },
   {"beta",                      'b', "INT",       0, "Max. number of module reactions" },
-  {"solver",                    'l', "STRING",    0, "LP solver: 'glpk' (default), 'gurobi', 'cplex', 'highs', 'scip', or 'mosek'" },
+  {"solver",                    'l', "STRING",    0, "LP solver: 'glpk' (default), 'gurobi', 'cplex', 'highs', 'scip', 'mosek', or 'clp'" },
   {"solver-params-dir",         OPT_SOLVER_PARAMS_DIR, "DIR", 0, "Directory with solver-specific parameter files (gurobi.prm, cplex.prm, etc.). GLPK ignores this. If omitted or file missing, built-in defaults are used." },
   {"seed",                      'r', "INT",       0, "RNG seed. Note that actual seed will be seed + PE_number" },
   {"population_size",           's', "INT",       0, "Number of individuals" },
@@ -678,6 +678,9 @@ main (int argc, char **argv)
     } else if (strcmp(arguments.solver, "mosek") == 0) {
         solver_type = SOLVER_MOSEK;
         if (mpi_pe == 0 && arguments.verbose) printf("Requesting MOSEK solver\n");
+    } else if (strcmp(arguments.solver, "clp") == 0) {
+        solver_type = SOLVER_CLP;
+        if (mpi_pe == 0 && arguments.verbose) printf("Requesting Clp solver\n");
     } else if (strcmp(arguments.solver, "glpk") != 0 && strlen(arguments.solver) > 0) {
         if (mpi_pe == 0) fprintf(stderr, "Warning: Unknown solver '%s'. Using GLPK.\n", arguments.solver);
         solver_type = SOLVER_GLPK;

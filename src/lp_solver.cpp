@@ -1,4 +1,4 @@
-/* LP Solver abstraction layer - supports GLPK, Gurobi, CPLEX, HiGHS, SCIP, MOSEK */
+/* LP Solver abstraction layer - supports GLPK, Gurobi, CPLEX, HiGHS, SCIP, MOSEK, Clp */
 #include "lp_solver_interface.h"
 #include "lp_solver_params.h"
 #include "lp_solver_glpk.h"
@@ -21,6 +21,10 @@
 
 #ifdef USE_MOSEK
 #include "lp_solver_mosek.h"
+#endif
+
+#ifdef USE_CLP
+#include "lp_solver_clp.h"
 #endif
 
 static SolverType g_solver_type = SOLVER_GLPK;
@@ -51,6 +55,9 @@ void solver_init(SolverType solver_type, int verbose, const char *params_dir, in
                 break;
             case SOLVER_MOSEK:
                 fprintf(stderr, "Using MOSEK solver\n");
+                break;
+            case SOLVER_CLP:
+                fprintf(stderr, "Using Clp solver\n");
                 break;
             default:
                 fprintf(stderr, "Using unknown solver\n");
@@ -107,6 +114,15 @@ static LPSolverImpl* create_solver_impl(SolverType solver_type) {
                 return new MOSEKSolver();
 #else
                 fprintf(stderr, "Warning: MOSEK not available (compiled without USE_MOSEK). Falling back to GLPK.\n");
+                g_solver_type = SOLVER_GLPK;
+                return new GLPKSolver();
+#endif
+
+            case SOLVER_CLP:
+#ifdef USE_CLP
+                return new CLPSolver();
+#else
+                fprintf(stderr, "Warning: Clp not available (compiled without USE_CLP). Falling back to GLPK.\n");
                 g_solver_type = SOLVER_GLPK;
                 return new GLPKSolver();
 #endif

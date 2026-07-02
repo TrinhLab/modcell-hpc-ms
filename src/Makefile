@@ -27,6 +27,10 @@ MOSEK_DIR ?= /lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/mosek/11.1
 MOSEK_INC = $(MOSEK_DIR)/h
 MOSEK_LIB = $(MOSEK_DIR)/bin
 
+CLP_DIR ?= /lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/Clp_install
+CLP_INC = $(CLP_DIR)/include/coin-or
+CLP_LIB = $(CLP_DIR)/lib
+
 # ============================================================================
 # BASE CONFIGURATION (GLPK is always required)
 # ============================================================================
@@ -117,6 +121,22 @@ $(info [✗] MOSEK: header found but library missing at $(MOSEK_LIB)/libmosek64.
 endif
 else
 $(info [✗] MOSEK: header not found at $(MOSEK_INC)/mosek.h - skipping)
+endif
+
+# Check for Clp (need both header and library)
+CLP_HEADER := $(wildcard $(CLP_INC)/ClpSimplex.hpp)
+CLP_LIBSO := $(wildcard $(CLP_LIB)/libClp.so)
+ifneq ($(CLP_HEADER),)
+ifneq ($(CLP_LIBSO),)
+$(info [✓] Clp found: including support)
+CXXFLAGS += -DUSE_CLP -I$(CLP_INC)
+LIBS += -L$(CLP_LIB) -lClp -lOsiClp -lOsi -lCoinUtils -lpthread -Wl,-rpath,$(CLP_LIB)
+SRC_EXTRA += lp_solver_clp.cpp
+else
+$(info [✗] Clp: header found but library missing at $(CLP_LIB)/libClp.so - skipping)
+endif
+else
+$(info [✗] Clp: header not found at $(CLP_INC)/ClpSimplex.hpp - skipping)
 endif
 
 $(info )

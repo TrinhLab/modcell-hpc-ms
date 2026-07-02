@@ -2,15 +2,17 @@
 # Test 13: Short solver verification test with ecoli-gem
 # Tests both wGCP and sGCP with all solvers to verify:
 # 1. modcell3 exits cleanly (no crashes)
-# 2. Output file is non-empty
+# 2. Output file is non-empty and has valid .pop structure
 # 3. pop2csv converts without error
-# 4. SCIP: nonzero objectives and agreement with GLPK reference (same seed)
+# 4. SCIP/Clp: agreement with GLPK reference on common individuals (same seed;
+#    final population may differ due to solver numerics during search)
 
 TEST_N="13"
 problem_path="${MODCELLHPC3_PATH}/cases/ecoli-gem/"
 test_path="${MODCELLHPC3_PATH}/test/${TEST_N}"
 PASS=0
 FAIL=0
+export OMP_NUM_THREADS=1
 
 run_solver() {
     local solver=$1 obj=$2
@@ -21,7 +23,7 @@ run_solver() {
     echo "Testing $obj with $solver..."
 
     # Step 1: modcell3 exits cleanly (5 min max, 2 generations)
-    timeout 300 "${MODCELLHPC3_PATH}/src/modcell3" "$problem_path" "$out" \
+    OMP_NUM_THREADS=1 timeout 300 "${MODCELLHPC3_PATH}/src/modcell3" "$problem_path" "$out" \
         --objective_type="$obj" --alpha=2 --beta=0 \
         --population_size=10 --n_generations=2 --seed=0 \
         --solver="$solver" --max_run_time=300 \
@@ -45,6 +47,14 @@ run_solver() {
         return
     fi
 
+    # Step 2b: .pop structure matches modcell3 format
+    if ! python "${test_path}/check_pop_structure.py" "$out" \
+            --population-size=10 --alpha=2 --beta=0; then
+        echo "  FAIL: $obj $solver (invalid .pop structure)"
+        FAIL=$((FAIL+1))
+        return
+    fi
+
     # Step 3: pop2csv converts without error
     python "${MODCELLHPC3_PATH}/io/pop2csv.py" "$problem_path" "$out" -o "$csv" -a 2 \
         > /dev/null 2>&1
@@ -54,8 +64,8 @@ run_solver() {
         return
     fi
 
-    # Step 4 (SCIP only): validate objectives vs GLPK reference
-    if [ "$solver" = "scip" ]; then
+    # Step 4 (SCIP/Clp): validate objectives vs GLPK reference
+    if [ "$solver" = "scip" ] || [ "$solver" = "clp" ]; then
         if grep -q '1e+30' "$log" 2>/dev/null; then
             echo "  FAIL: $obj $solver (limits/time 1e30 error in log)"
             FAIL=$((FAIL+1))
@@ -79,7 +89,7 @@ run_solver() {
     PASS=$((PASS+1))
 }
 
-for solver in glpk gurobi cplex highs scip mosek; do
+for solver in glpk gurobi cplex highs scip mosek clp; do
     run_solver "$solver" wgcp
     run_solver "$solver" sgcp
 done

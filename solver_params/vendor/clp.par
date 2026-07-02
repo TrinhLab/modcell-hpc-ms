@@ -1,0 +1,5 @@
+# Clp vendor-default profile for modcell3
+# Same as recommended profile; Clp applies these via API, not file load.
+#
+# logLevel      0
+# maxSeconds    1e20

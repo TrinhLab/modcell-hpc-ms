@@ -12,6 +12,7 @@ static const char* solver_param_basename(SolverType solver_type) {
         case SOLVER_HIGHS:  return "highs.options";
         case SOLVER_SCIP:   return "scip.set";
         case SOLVER_MOSEK:  return "mosek.par";
+        case SOLVER_CLP:    return "clp.par";
         default:            return nullptr;
     }
 }
@@ -24,10 +25,11 @@ void solver_params_init(SolverType solver_type, const char *params_dir,
         return;
     }
 
-    if (solver_type == SOLVER_GLPK) {
+    if (solver_type == SOLVER_GLPK || solver_type == SOLVER_CLP) {
         if (verbose && (mpi_pe < 0 || mpi_pe == 0)) {
             fprintf(stderr,
-                    "Note: GLPK ignores --solver-params-dir (no param file support).\n");
+                    "Note: %s ignores --solver-params-dir (no param file support).\n",
+                    solver_type == SOLVER_GLPK ? "GLPK" : "Clp");
         }
         return;
     }

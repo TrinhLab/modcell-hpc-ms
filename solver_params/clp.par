@@ -1,0 +1,7 @@
+# Clp solver parameters for modcell3
+# Note: Clp has no native param-file loader; these settings are
+# applied via API in CLPSolver constructor (lp_solver_clp.cpp).
+#
+# logLevel      0       (silent)
+# maxSeconds    1e20    (no time limit)
+# phase         dual    (dual simplex for growth, primal for sGCP non-growth)
