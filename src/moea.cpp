@@ -4,7 +4,6 @@
  * configurable migration interval to maintain diversity across processing elements. */
 
 #include <cstdlib>
-#include <ctime>
 #include <memory>
 #include <algorithm>
 #include <vector>
@@ -72,7 +71,7 @@ run_moea(MCproblem *mcp, Population *parent_population)
     set_blank_population(mcp, send_population);
     set_blank_population(mcp, receive_population);
 
-    clock_t begin = clock();
+    double begin = MPI_Wtime();
     evaluate_population(mcp, parent_population);
     n_generations++;
 
@@ -94,20 +93,20 @@ run_moea(MCproblem *mcp, Population *parent_population)
                 if (migration_status(mcp)) {
                     migration_complete(mcp, parent_population, receive_population, receive_idx.get());
                     active_migration = 0;
-                    if (mcp->verbose) printf("...PE: %i end migration: %.0fs ...\n", mpi_pe, (double)(clock() - begin) / CLOCKS_PER_SEC);
+                    if (mcp->verbose) printf("...PE: %i end migration: %.0fs ...\n", mpi_pe, MPI_Wtime() - begin);
                 }
             }
             else if ( n_generations % mcp->migration_interval == 0)  {
                 migration_initiate(mcp, parent_population, send_population, receive_population, send_idx.get(), receive_idx.get());
                 active_migration = 1;
-                if (mcp->verbose) printf("PE: %i Begin migration: %.0fs ...\n", mpi_pe, (double)(clock() - begin) / CLOCKS_PER_SEC);
+                if (mcp->verbose) printf("PE: %i Begin migration: %.0fs ...\n", mpi_pe, MPI_Wtime() - begin);
             }
         }
 
         /* Local book keeping */
         n_generations++;
 
-        run_time = (double)(clock() - begin) / CLOCKS_PER_SEC;
+        run_time = MPI_Wtime() - begin;
 
         if (mcp->verbose && mcp->print_interval > 0
             && ((n_generations - 1) % mcp->print_interval == 0))

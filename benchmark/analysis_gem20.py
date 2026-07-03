@@ -19,595 +19,516 @@ import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 import os
-import glob
 import re
-from scipy import stats
+import colorsys
+from pathlib import Path
 from scipy.interpolate import interp1d
+from concurrent.futures import ProcessPoolExecutor, as_completed
+import warnings
+
+warnings.filterwarnings('ignore', category=RuntimeWarning)
 
 # %matplotlib inline
 
 # %%
-RESULTS_DIR = '/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/benchmark/results_gem'
-FIGURES_DIR = '/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/benchmark/figures/gem'
-os.makedirs(FIGURES_DIR, exist_ok=True)
+RESULTS_DIR = Path('/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/benchmark/results_gem')
+FIGURES_DIR = Path('/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/benchmark/figures/gem')
+FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 
+# Set seaborn style, context, and palette globally
+sns.set_style("ticks")
+sns.set_context("notebook", font_scale=1.0)
+
+# Use a seaborn pastel palette (10 colors) for all plots
+PALETTE = sns.color_palette("pastel", 10)
+sns.set_palette(PALETTE)
+
+# Toggle to include custom solver variants in plots
+# Set to True to show both vendor and custom; False shows only vendor (default)
+INCLUDE_CUSTOM = False
+
+# Solver ordering and display names
+SOLVER_ORDER = ['glpk', 'cplex', 'gurobi', 'highs', 'mosek', 'clp']
+SOLVER_NAMES = {
+    'glpk': 'GLPK',
+    'cplex': 'CPLEX',
+    'gurobi': 'Gurobi',
+    'highs': 'HiGHS',
+    'mosek': 'MOSEK',
+    'clp': 'COIN',
+}
+
+# Distinct color for the control (modcell) case - not in the solver palette
+CONTROL_COLOR = '#7F8C8D'  # slate gray
+
+# Map each solver to a palette index
+SOLVER_COLOR = {
+    'glpk': PALETTE[0],      # blue-ish
+    'cplex': PALETTE[1],     # green-ish
+    'gurobi': PALETTE[2],    # purple-ish
+    'highs': PALETTE[3],     # orange-ish
+    'mosek': PALETTE[4],     # yellow-ish
+    'clp': PALETTE[5],       # pink-ish
+}
+
+
+# %%
+# Helper functions
 
 def extract_time_series(log_file):
-    """Parse 'PE: X  Generation: Y  Time: Z.Zs' lines."""
+    """Parse 'PE: X  Generation: Y  Time: Z.Zs' lines. Optimized version."""
     series = {}
     pattern = re.compile(r'PE:\s*(\d+)\s+Generation:\s*(\d+)\s+Time:\s*([\d.]+)s')
-    with open(log_file) as f:
+    
+    with open(log_file, 'r', buffering=8192) as f:
         for line in f:
             m = pattern.search(line)
             if m:
                 pe = int(m.group(1))
                 gen = int(m.group(2))
-                t = float(m.group(3))
-                series.setdefault(pe, []).append((t, gen))
-    for pe in series:
-        series[pe].sort()
+                time = float(m.group(3))
+                if pe not in series:
+                    series[pe] = []
+                series[pe].append((time, gen))
+    
+    # Sort in-place for efficiency
+    for pe_list in series.values():
+        pe_list.sort()
+    
     return series
 
 
 def spg_timeseries(series):
-    """
-    For each PE return a list of (mid_time, sec_per_gen) points,
-    where sec_per_gen = delta_t / delta_gen between consecutive checkpoints.
-    The first checkpoint uses (t, gen) directly from t=0.
-    """
+    """Compute sec-per-generation for each PE. Vectorized for speed."""
     out = {}
     for pe, pts in series.items():
-        times = [p[0] for p in pts]
-        gens = [p[1] for p in pts]
-        ts, vs = [], []
-        # first interval: 0 -> first checkpoint
-        ts.append(times[0] / 2.0)
-        vs.append(times[0] / gens[0])
-        # subsequent intervals
-        for i in range(1, len(pts)):
-            dt = times[i] - times[i-1]
-            dg = gens[i] - gens[i-1]
-            if dg > 0:
-                ts.append((times[i-1] + times[i]) / 2.0)
-                vs.append(dt / dg)
-        out[pe] = (np.array(ts), np.array(vs))
+        if not pts:
+            continue
+        
+        # Convert to arrays once
+        times = np.array([p[0] for p in pts], dtype=np.float64)
+        gens = np.array([p[1] for p in pts], dtype=np.int32)
+        
+        # Initial values
+        ts = [times[0] / 2.0]
+        vs = [times[0] / gens[0] if gens[0] > 0 else 0.0]
+        
+        # Vectorized difference computation
+        if len(pts) > 1:
+            dg = gens[1:] - gens[:-1]
+            dt = times[1:] - times[:-1]
+            valid = dg > 0
+            
+            if np.any(valid):
+                ts.extend(((times[:-1] + times[1:]) / 2.0)[valid])
+                vs.extend((dt / dg)[valid])
+        
+        out[pe] = (np.array(ts, dtype=np.float64), np.array(vs, dtype=np.float64))
+    
     return out
 
 
-def interpolate_spg_to_grid(spg_dict, t_grid):
-    """
-    Interpolate each PE's (time, spg) onto t_grid.
-    Hold the first value before the first point, last value after the last.
-    """
+def interpolate_to_grid(series, grid, x_idx=0, y_idx=1):
+    """Interpolate a list of (x, y) series onto a common grid. Optimized."""
+    if not series:
+        return None
+    
     rows = []
-    for ts, vs in spg_dict.values():
-        if len(ts) < 2:
-            continue
-        f = interp1d(ts, vs, kind='linear',
-                     bounds_error=False,
-                     fill_value=(vs[0], vs[-1]))
-        rows.append(f(t_grid))
-    return np.array(rows)   # (n_PE, len(t_grid))
+    for s in series:
+        x, y = s[x_idx], s[y_idx]
+        if len(x) >= 2:
+            f = interp1d(x, y, kind='linear', bounds_error=False, 
+                        fill_value=(y[0], y[-1]), assume_sorted=True)
+            rows.append(f(grid))
+    
+    return np.vstack(rows) if rows else None
 
 
-def sig_stars(p):
-    if p < 0.001:
-        return '***'
-    if p < 0.01:
-        return '**'
-    if p < 0.05:
-        return '*'
-    return 'ns'
+def get_solver_label(solver, variant):
+    """Return display label for a solver/variant."""
+    name = SOLVER_NAMES.get(solver, solver.upper())
+    if variant == 'custom':
+        return f"{name} (custom)"
+    return name
 
 
-def bracket(ax, x0, x1, y, text, dy=1.5):
-    ax.plot([x0, x0, x1, x1], [y, y + dy, y + dy, y], 'k-', lw=1.2)
-    ax.text((x0 + x1) / 2, y + dy + 0.4, text,
-            ha='center', va='bottom', fontsize=10, fontweight='bold')
+def get_solver_color(tool, solver, variant):
+    """Return color for tool/solver/variant. Control is gray; vendor uses main color; custom uses darker shade."""
+    if tool == 'modcell' and solver == 'glpk':
+        return CONTROL_COLOR
+    base = SOLVER_COLOR.get(solver, PALETTE[-1])
+    if variant == 'custom':
+        rgb = np.array(base)
+        h, l, s = colorsys.rgb_to_hls(*rgb)
+        darker = colorsys.hls_to_rgb(h, max(0, l - 0.15), s)
+        return tuple(darker)
+    return base
 
 
 # --- Filename parser ---
-# Pattern A (modcell control): wgcp_modcell_glpk_ecoli-gem_250_a4_b1_r1.log
-# Pattern B (modcell3 glpk):   wgcp_modcell3_glpk_ecoli-gem_250_a4_b1_r1.log
-# Pattern C (modcell3 other):  wgcp_modcell3_gurobi_ecoli-gem_250_a4_b1_custom_r1.log
 FILENAME_PAT = re.compile(
     r'^(?P<problem>wgcp|sgcp)_(?P<tool>modcell3?)_(?P<solver>\w+)_'
-    r'ecoli-gem_(?P<popsize>\d+)_a4_b1_(?:(?P<variant>custom|vendor)_)?'
+    r'ecoli-gem_(?P<popsize>\d+)_a\d+_b\d+_(?:(?P<variant>custom|vendor)_)?'
     r'r(?P<replicate>\d+)\.log$'
 )
 
 
 def parse_filename(path):
-    """Extract metadata from filename. Returns dict or None if doesn't match."""
-    fname = os.path.basename(path)
+    """Parse filename to extract metadata. Optimized."""
+    fname = path.name if isinstance(path, Path) else os.path.basename(path)
     m = FILENAME_PAT.match(fname)
     if not m:
         return None
     d = m.groupdict()
     d['popsize'] = int(d['popsize'])
     d['replicate'] = int(d['replicate'])
-    d['variant'] = d['variant']  # None for GLPK and control
+    d['variant'] = d['variant'] if d['variant'] else '—'
     return d
 
 
-# --- Build DataFrame ---
-records = []
-for log_path in glob.glob(f'{RESULTS_DIR}/*.log'):
+# --- Build DataFrame (Parallel processing for speed) ---
+
+def process_log_file(log_path):
+    """Process a single log file and return records."""
     meta = parse_filename(log_path)
     if meta is None:
-        continue
+        return []
+    
     series = extract_time_series(log_path)
+    file_records = []
+    
     for pe, pts in series.items():
         if pts and pts[-1][1] > 0:
-            spg = pts[-1][0] / pts[-1][1]  # last_time / last_gen
-            records.append({
+            file_records.append({
                 'problem': meta['problem'],
                 'tool': meta['tool'],
                 'solver': meta['solver'],
                 'popsize': meta['popsize'],
-                'variant': meta['variant'] if meta['variant'] else '—',
+                'variant': meta['variant'],
                 'replicate': meta['replicate'],
                 'pe': pe,
-                'spg': spg,
-                'log_path': log_path
+                'spg': pts[-1][0] / pts[-1][1],
+                'log_path': str(log_path)
             })
+    
+    return file_records
+
+
+# Parallel processing of log files
+log_files = list(RESULTS_DIR.glob('*.log'))
+print(f"Processing {len(log_files)} log files...")
+
+records = []
+with ProcessPoolExecutor(max_workers=min(os.cpu_count() or 4, 8)) as executor:
+    futures = {executor.submit(process_log_file, lf): lf for lf in log_files}
+    for future in as_completed(futures):
+        try:
+            file_records = future.result()
+            records.extend(file_records)
+        except Exception as e:
+            log_file = futures[future]
+            print(f"Error processing {log_file}: {e}")
 
 df = pd.DataFrame(records)
 print(f"Loaded {len(df)} PE records from {df['log_path'].nunique()} log files")
-print("\nConfiguration counts:")
-print(df.groupby(['problem', 'tool', 'solver', 'popsize', 'variant']).size().to_string())
+
+# Replicate-level table: average spg across PEs/islands within each replicate
+rep_df = (df.groupby(['problem', 'tool', 'solver', 'popsize', 'variant', 'replicate', 'log_path'], as_index=False)
+            .agg(spg=('spg', 'mean'),
+                 n_pe=('pe', 'count')))
+
+print(f"Replicate-level records: {len(rep_df)} (PE-averaged within each replicate)")
+print("\nConfiguration counts (replicates):")
+print(rep_df.groupby(['problem', 'tool', 'solver', 'popsize', 'variant']).size().to_string())
 
 # %%
-# Cell 2: Summary statistics table with speedup vs control
+# Summary statistics: mean/std across replicates (each replicate is PE-averaged)
+summary = (rep_df.groupby(['problem', 'tool', 'solver', 'popsize', 'variant'], as_index=False)
+             .agg(spg_mean=('spg', 'mean'),
+                  spg_std=('spg', 'std'),
+                  n=('spg', 'count')))
 
-# Group by configuration
-summary = (df.groupby(['problem', 'tool', 'solver', 'popsize', 'variant'])['spg']
-             .agg(['mean', 'std', 'count'])
-             .rename(columns={'mean': 'spg_mean', 'std': 'spg_std', 'count': 'n'})
-             .reset_index())
-
-# Calculate speedup vs modcell control (wgcp only has control)
-ctrl_250 = summary.query("problem=='wgcp' and tool=='modcell' and popsize==250")['spg_mean'].values
-ctrl_500 = summary.query("problem=='wgcp' and tool=='modcell' and popsize==500")['spg_mean'].values
-
-if len(ctrl_250) > 0 and len(ctrl_500) > 0:
-    ctrl_250_val = ctrl_250[0]
-    ctrl_500_val = ctrl_500[0]
-    summary['speedup'] = summary.apply(
-        lambda r: (ctrl_250_val if r['popsize'] == 250 else ctrl_500_val) / r['spg_mean']
-        if r['problem'] == 'wgcp' else np.nan, axis=1)
+# Vectorized speedup calculation
+ctrl = summary.query("problem=='wgcp' and tool=='modcell'").set_index('popsize')['spg_mean'].to_dict()
+if ctrl:
+    # Create mask for rows where speedup should be calculated
+    mask = (summary['problem'] == 'wgcp') & (summary['tool'] != 'modcell')
+    summary['speedup'] = np.nan
+    summary.loc[mask, 'speedup'] = summary.loc[mask, 'popsize'].map(ctrl) / summary.loc[mask, 'spg_mean']
 else:
     summary['speedup'] = np.nan
 
 print("\n" + "=" * 80)
 print("SUMMARY STATISTICS: Time per Generation (s/gen)")
+print("Mean ± std across replicates (each replicate is PE-averaged)")
 print("=" * 80)
 for problem in ['wgcp', 'sgcp']:
     print(f"\n--- {problem.upper()} ---")
-    sub = summary[summary['problem'] == problem].copy()
-    sub['display'] = sub.apply(
-        lambda r: f"{r['tool']}/{r['solver']}/{r['variant']}", axis=1)
+    sub = summary[summary['problem'] == problem]
     for _, row in sub.iterrows():
-        speedup_str = f"  speedup={row['speedup']:.2f}x" if not pd.isna(row['speedup']) else ""
-        print(f"  {row['display']:<35} {row['spg_mean']:.2f} ± {row['spg_std']:.2f} s/gen (n={row['n']}){speedup_str}")
+        label = f"{row['tool']}/{row['solver']}/{row['variant']}"
+        speedup = f"  speedup={row['speedup']:.2f}x" if pd.notna(row['speedup']) else ""
+        print(f"  {label:<35} {row['spg_mean']:.2f} ± {row['spg_std']:.2f} s/gen (n={int(row['n'])} replicates){speedup}")
+
 
 # %%
-# Cell 3: Bar plot - wgcp pop=250 with modcell control
+# Helper: collect configuration data for a given problem/popsize
+
+def avg_pe_series_on_grid(pe_series, grid, x_idx=0, y_idx=1):
+    """Interpolate PE series onto a grid and return the PE mean."""
+    rows = []
+    for s in pe_series:
+        x, y = s[x_idx], s[y_idx]
+        if len(x) >= 2:
+            f = interp1d(x, y, kind='linear', bounds_error=False,
+                         fill_value=(y[0], y[-1]), assume_sorted=True)
+            rows.append(f(grid))
+    if not rows:
+        return None
+    return np.mean(rows, axis=0)
 
 
-def get_group_data(df, problem, popsize, tool, solver, variant):
-    """Get spg array for a specific configuration."""
+def get_config_log_paths(df, problem, popsize, tool, solver, variant):
+    """Return log paths for a configuration."""
     q = df.query("problem==@problem and popsize==@popsize and tool==@tool and solver==@solver and variant==@variant")
-    return q['spg'].values
+    return q['log_path'].unique()
 
 
-def plot_solver_comparison(df, problem, popsize, ax, title_suffix=""):
-    """Plot solver comparison bars on given axis."""
-    # Define bar groups
-    groups = []
-    colors = []
+def get_config_data(df, problem, popsize, tool, solver, variant):
+    """Return PE-averaged spg values, one per replicate."""
+    q = df.query("problem==@problem and popsize==@popsize and tool==@tool and solver==@solver and variant==@variant")
+    if len(q) == 0:
+        return np.array([])
+    return q.groupby('log_path')['spg'].mean().values
 
+
+def get_configs_to_plot(df, problem, popsize, include_custom=False):
+    """Build list of configurations to plot. Vendor by default; custom only if include_custom=True."""
+    configs = []
+    # Control (wgcp only)
     if problem == 'wgcp':
-        # Control: modcell/GLPK/—
-        control_data = get_group_data(df, problem, popsize, 'modcell', 'glpk', '—')
-        if len(control_data) > 0:
-            groups.append(('ModCell\n(control)', control_data, '#A8D5E5'))  # pastel blue
+        data = get_config_data(df, problem, popsize, 'modcell', 'glpk', '—')
+        if len(data) > 0:
+            configs.append(('modcell', 'glpk', '—', 'ModCell C (GLPK)'))
+    # GLPK
+    data = get_config_data(df, problem, popsize, 'modcell3', 'glpk', '—')
+    if len(data) > 0:
+        configs.append(('modcell3', 'glpk', '—', 'GLPK'))
+    # Other solvers
+    for solver in SOLVER_ORDER:
+        if solver == 'glpk':
+            continue
+        vendor_data = get_config_data(df, problem, popsize, 'modcell3', solver, 'vendor')
+        custom_data = get_config_data(df, problem, popsize, 'modcell3', solver, 'custom')
+        if len(vendor_data) > 0:
+            configs.append(('modcell3', solver, 'vendor', SOLVER_NAMES[solver]))
+        if include_custom and len(custom_data) > 0:
+            configs.append(('modcell3', solver, 'custom', f"{SOLVER_NAMES[solver]} (custom)"))
+    return configs
 
-    # modcell3/GLPK/—
-    glpk_data = get_group_data(df, problem, popsize, 'modcell3', 'glpk', '—')
-    if len(glpk_data) > 0:
-        groups.append(('GLPK', glpk_data, '#FFB3BA'))  # pastel pink
 
-    # Other solvers: custom and vendor variants
-    # Note: SCIP is optional - only included if data exists
-    solver_list = ['cplex', 'gurobi', 'highs', 'mosek']
-    solver_colors = ['#B5EAD7', '#C3B1E1', '#FFDAC1', '#FFF4BD']  # pastel green, purple, peach, yellow
+# %%
+# Bar plots: solver comparison
 
-    for solver, color in zip(solver_list, solver_colors):
-        for variant in ['custom', 'vendor']:
-            data = get_group_data(df, problem, popsize, 'modcell3', solver, variant)
-            if len(data) > 0:
-                label = f"{solver.upper()}\n({variant})"
-                groups.append((label, data, color))
+def plot_solver_comparison(df, problem, popsize, ax):
+    configs = get_configs_to_plot(df, problem, popsize, include_custom=INCLUDE_CUSTOM)
+    if not configs:
+        ax.text(0.5, 0.5, "No data", ha='right', va='center', transform=ax.transAxes)
+        return
 
-    if len(groups) == 0:
-        ax.text(0.5, 0.5, "No data", ha='center', va='center', transform=ax.transAxes)
-        return None, None
+    positions = np.arange(len(configs))
+    means, stds, colors = [], [], []
+    labels = []
+    for tool, solver, variant, label in configs:
+        data = get_config_data(df, problem, popsize, tool, solver, variant)
+        means.append(data.mean())
+        stds.append(data.std())
+        colors.append(get_solver_color(tool, solver, variant))
+        labels.append(label)
 
-    positions = list(range(len(groups)))
-    means = [g[1].mean() for g in groups]
-    stds = [g[1].std() for g in groups]
-    labels = [g[0] for g in groups]
-    bar_colors = [g[2] for g in groups]
-
-    bars = ax.bar(positions, means, yerr=stds, capsize=5,
-                  color=bar_colors, alpha=0.7, edgecolor='black', linewidth=1.2)
-
-    # Control reference for significance (first group if wgcp)
-    control_vals = groups[0][1] if (problem == 'wgcp' and len(groups) > 0) else None
-
-    y_top = max(m + s for m, s in zip(means, stds))
-
-    ax.set_ylabel('Time per generation (s)', fontsize=11, fontweight='bold')
+    ax.bar(positions, means, yerr=stds, capsize=5, color=colors, alpha=0.8,
+           edgecolor='black', linewidth=1.2)
+    ax.set_ylabel('Time per generation (s)', fontweight='bold')
     ax.set_xticks(positions)
-    ax.set_xticklabels(labels, fontsize=9, rotation=45, ha='right')
-    ax.set_ylim(0, y_top * 1.05)
+    ax.set_xticklabels(labels, rotation=45, ha='right')
+    ax.set_ylim(0, max(m + s for m, s in zip(means, stds)) * 1.05)
     ax.grid(False)
     sns.despine(ax=ax, top=True, right=True)
 
-    return means, groups
 
+# Generate bar plots (2x2 grid)
+print("Generating solver comparison bar plots...")
+fig, axes = plt.subplots(2, 2, figsize=(8, 6), facecolor='white')
+problems = ['wgcp', 'sgcp']
+popsizes = [250, 500]
 
-# Create figure for wgcp 250
-sns.set_style("ticks")
-sns.set_context("notebook", font_scale=1.0)
-
-fig, ax = plt.subplots(figsize=(7, 5), facecolor='white')
-ax.set_facecolor('white')
-
-means, groups = plot_solver_comparison(df, 'wgcp', 250, ax)
-ax.set_title('Solver Comparison: wgcp, pop=250 (ecoli-gem)', fontsize=12, fontweight='bold', pad=10)
-
-plt.tight_layout()
-plt.savefig(f'{FIGURES_DIR}/wgcp_250_solver_comparison.png', dpi=300, bbox_inches='tight')
-plt.show()
-print(f"Plot saved to: {FIGURES_DIR}/wgcp_250_solver_comparison.png")
-
-# %%
-# Cell 4: Bar plot - wgcp pop=500 with modcell control
-
-fig, ax = plt.subplots(figsize=(7, 5), facecolor='white')
-ax.set_facecolor('white')
-
-means, groups = plot_solver_comparison(df, 'wgcp', 500, ax)
-ax.set_title('Solver Comparison: wgcp, pop=500 (ecoli-gem)', fontsize=12, fontweight='bold', pad=10)
-
-plt.tight_layout()
-plt.savefig(f'{FIGURES_DIR}/wgcp_500_solver_comparison.png', dpi=300, bbox_inches='tight')
-plt.show()
-print(f"Plot saved to: {FIGURES_DIR}/wgcp_500_solver_comparison.png")
-
-# %%
-# Cell 5: Bar plot - sgcp (no control, both pop sizes side-by-side)
-
-fig, axes = plt.subplots(1, 2, figsize=(14, 5), facecolor='white')
-
-for idx, popsize in enumerate([250, 500]):
-    ax = axes[idx]
-    ax.set_facecolor('white')
-    means, groups = plot_solver_comparison(df, 'sgcp', popsize, ax)
-    ax.set_title(f'sgcp, pop={popsize} (ecoli-gem)', fontsize=12, fontweight='bold', pad=10)
-
-plt.tight_layout()
-plt.savefig(f'{FIGURES_DIR}/sgcp_solver_comparison.png', dpi=300, bbox_inches='tight')
-plt.show()
-print(f"Plot saved to: {FIGURES_DIR}/sgcp_solver_comparison.png")
-
-# %%
-# Cell 6: Time-series line plots - spg over time
-
-
-def aggregate_time_series(df, problem, popsize, tool, solver, variant, t_grid):
-    """Aggregate spg time series across all replicates and PEs for a configuration."""
-    q = df.query("problem==@problem and popsize==@popsize and tool==@tool and solver==@solver and variant==@variant")
-    if len(q) == 0:
-        return None, None
-
-    all_rows = []
-    for log_path in q['log_path'].unique():
-        series = extract_time_series(log_path)
-        spg_dict = spg_timeseries(series)
-        if spg_dict:
-            mat = interpolate_spg_to_grid(spg_dict, t_grid)
-            if mat.size > 0:
-                all_rows.append(mat)
-
-    if len(all_rows) == 0:
-        return None, None
-
-    stacked = np.vstack(all_rows)  # (n_total_PEs, len(t_grid))
-    return stacked.mean(axis=0), stacked.std(axis=0)
-
-
-# Time grid: 0 to 30 minutes (1800 seconds) for ecoli-gem (shorter runtime)
-t_grid_s = np.linspace(60, 1800, 200)
-t_min_ax = t_grid_s / 60.0
-
-# Define configurations to plot per problem/popsize - pastel color palette
-config_colors = {
-    ('modcell', 'glpk', '—'): '#A8D5E5',      # pastel blue
-    ('modcell3', 'glpk', '—'): '#FFB3BA',     # pastel pink
-    ('modcell3', 'cplex', 'custom'): '#B5EAD7',   # pastel mint green
-    ('modcell3', 'cplex', 'vendor'): '#98D9C2',   # slightly darker mint
-    ('modcell3', 'gurobi', 'custom'): '#C3B1E1',  # pastel lavender
-    ('modcell3', 'gurobi', 'vendor'): '#B8A9D9',  # slightly darker lavender
-    ('modcell3', 'highs', 'custom'): '#FFDAC1',   # pastel peach
-    ('modcell3', 'highs', 'vendor'): '#F5C6AA',  # slightly darker peach
-    ('modcell3', 'mosek', 'custom'): '#FFF4BD',   # pastel yellow
-    ('modcell3', 'mosek', 'vendor'): '#F9E79F',   # slightly darker yellow
-    # SCIP (optional - only plotted if data exists)
-    ('modcell3', 'scip', 'custom'): '#F8B195',   # pastel coral
-    ('modcell3', 'scip', 'vendor'): '#F67280',   # slightly darker coral
-}
-
-
-def make_timeseries_figure(problem):
-    """Create 2-panel figure (pop=250, pop=500) for a problem type."""
-    fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), facecolor='white')
-
-    for idx, popsize in enumerate([250, 500]):
-        ax = axes[idx]
+for row_idx, problem in enumerate(problems):
+    for col_idx, popsize in enumerate(popsizes):
+        ax = axes[row_idx, col_idx]
         ax.set_facecolor('white')
+        plot_solver_comparison(df, problem, popsize, ax)
+        ax.set_title(f'Solver Comparison: {problem.upper()}, pop={popsize} (ecoli-gem)', fontweight='bold')
 
-        plotted = []
-        for (tool, solver, variant), color in config_colors.items():
-            mean_vals, std_vals = aggregate_time_series(
-                df, problem, popsize, tool, solver, variant, t_grid_s)
-            if mean_vals is not None:
-                label = f"{tool}/{solver}/{variant}" if variant != '—' else f"{tool}/{solver}"
-                ax.plot(t_min_ax, mean_vals, color=color, linewidth=1.5, label=label)
-                ax.fill_between(t_min_ax, mean_vals - std_vals, mean_vals + std_vals,
-                                color=color, alpha=0.15)
-                plotted.append(label)
-
-        ax.set_xlabel('Time (min)', fontsize=11, fontweight='bold')
-        ax.set_ylabel('Time per generation (s/gen)', fontsize=11, fontweight='bold')
-        ax.set_title(f'{problem.upper()}, pop={popsize} (ecoli-gem)', fontsize=12, fontweight='bold')
-        ax.set_xlim(0, 30)
-        ax.set_ylim(bottom=0)
-        ax.set_xticks(range(0, 31, 5))
-        ax.legend(fontsize=8, frameon=False, loc='upper right')
-        ax.grid(False)
-        sns.despine(ax=ax, top=True, right=True)
-
-    plt.tight_layout()
-    return fig
-
-
-# Generate wgcp figure
-fig_wgcp = make_timeseries_figure('wgcp')
-plt.savefig(f'{FIGURES_DIR}/spg_over_time_wgcp.png', dpi=300, bbox_inches='tight')
-plt.show()
-print(f"Plot saved to: {FIGURES_DIR}/spg_over_time_wgcp.png")
-
-# Generate sgcp figure
-fig_sgcp = make_timeseries_figure('sgcp')
-plt.savefig(f'{FIGURES_DIR}/spg_over_time_sgcp.png', dpi=300, bbox_inches='tight')
-plt.show()
-print(f"Plot saved to: {FIGURES_DIR}/spg_over_time_sgcp.png")
-
-# %%
-# Cell 7: WGCP individual time-series plots for each configuration
-
-
-def plot_individual_timeseries(df, problem, popsize, tool, solver, variant, color, ax):
-    """Plot time-series for a single configuration on given axis - line plot with shaded std."""
-    q = df.query("problem==@problem and popsize==@popsize and tool==@tool and solver==@solver and variant==@variant")
-    if len(q) == 0:
-        ax.text(0.5, 0.5, "No data", ha='center', va='center', transform=ax.transAxes)
-        return False
-
-    all_series = []
-    for log_path in q['log_path'].unique():
-        series = extract_time_series(log_path)
-        spg_dict = spg_timeseries(series)
-        for pe, (ts, vs) in spg_dict.items():
-            if len(ts) > 0 and len(vs) > 0:
-                all_series.append((ts / 60.0, vs))  # convert to minutes
-
-    if len(all_series) == 0:
-        ax.text(0.5, 0.5, "No time data", ha='center', va='center', transform=ax.transAxes)
-        return False
-
-    # Create common time grid
-    t_max = max(ts[-1] for ts, _ in all_series if len(ts) > 0)
-    t_common = np.linspace(0, t_max, 200)
-
-    # Interpolate all series onto common grid
-    interpolated = []
-    for ts, vs in all_series:
-        if len(ts) >= 2:
-            f = interp1d(ts, vs, kind='linear', bounds_error=False, fill_value=(vs[0], vs[-1]))
-            interpolated.append(f(t_common))
-
-    if len(interpolated) == 0:
-        ax.text(0.5, 0.5, "No valid data", ha='center', va='center', transform=ax.transAxes)
-        return False
-
-    # Compute mean and std
-    mat = np.vstack(interpolated)
-    mean_spg = mat.mean(axis=0)
-    std_spg = mat.std(axis=0)
-
-    # Plot mean line with shaded std area
-    ax.plot(t_common, mean_spg, color=color, linewidth=2.0)
-    ax.fill_between(t_common, mean_spg - std_spg, mean_spg + std_spg,
-                    color=color, alpha=0.3)
-
-    label = f"{tool}/{solver}/{variant}" if variant != '—' else f"{tool}/{solver}"
-    ax.set_title(label, fontsize=10, fontweight='bold')
-    ax.set_xlabel('Time (min)', fontsize=9)
-    ax.set_ylabel('Sec/gen', fontsize=9)
-    ax.set_xlim(0, 30)
-    ax.set_ylim(bottom=0)
-    ax.grid(False)
-    sns.despine(ax=ax, top=True, right=True)
-    return True
-
-
-def make_faceted_timeseries(problem, popsize):
-    """Create faceted plot showing all solver configurations."""
-    configs = [
-        ('modcell', 'glpk', '—', '#A8D5E5'),
-        ('modcell3', 'glpk', '—', '#FFB3BA'),
-        ('modcell3', 'cplex', 'custom', '#B5EAD7'),
-        ('modcell3', 'cplex', 'vendor', '#98D9C2'),
-        ('modcell3', 'gurobi', 'custom', '#C3B1E1'),
-        ('modcell3', 'gurobi', 'vendor', '#B8A9D9'),
-        ('modcell3', 'highs', 'custom', '#FFDAC1'),
-        ('modcell3', 'highs', 'vendor', '#F5C6AA'),
-        ('modcell3', 'mosek', 'custom', '#FFF4BD'),
-        ('modcell3', 'mosek', 'vendor', '#F9E79F'),
-    ]
-
-    n_configs = len(configs)
-    n_cols = 3
-    n_rows = (n_configs + n_cols - 1) // n_cols
-
-    fig, axes = plt.subplots(n_rows, n_cols, figsize=(12, 3 * n_rows), facecolor='white')
-    axes = axes.flatten()
-
-    for idx, (tool, solver, variant, color) in enumerate(configs):
-        plot_individual_timeseries(df, problem, popsize, tool, solver, variant, color, axes[idx])
-
-    # Hide empty subplots
-    for idx in range(n_configs, len(axes)):
-        axes[idx].set_visible(False)
-
-    fig.suptitle(f'{problem.upper()}, pop={popsize} (ecoli-gem) - Time per Generation', fontsize=14, fontweight='bold')
-    plt.tight_layout(rect=[0, 0, 1, 0.96])
-    return fig
-
-
-# Generate WGCP faceted plots
-print("Generating WGCP faceted time-series plots...")
-for popsize in [250, 500]:
-    fig = make_faceted_timeseries('wgcp', popsize)
-    out_path = f'{FIGURES_DIR}/wgcp_pop{popsize}_faceted_timeseries.png'
-    plt.savefig(out_path, dpi=300, bbox_inches='tight')
-    plt.show()
-    print(f"Plot saved to: {out_path}")
-    plt.close()
-
-# %%
-# Cell 8: SGCP individual time-series plots for each configuration
-
-print("Generating SGCP faceted time-series plots...")
-for popsize in [250, 500]:
-    fig = make_faceted_timeseries('sgcp', popsize)
-    out_path = f'{FIGURES_DIR}/sgcp_pop{popsize}_faceted_timeseries.png'
-    plt.savefig(out_path, dpi=300, bbox_inches='tight')
-    plt.show()
-    print(f"Plot saved to: {out_path}")
-    plt.close()
-
-# %%
-# Cell 9: WGCP Time per generation vs generation number - line plot with shaded std
-
-
-def plot_spg_vs_generation(df, problem, popsize, ax):
-    """Plot time per generation as function of generation number with shaded std area."""
-    configs = [
-        ('modcell', 'glpk', '—', '#A8D5E5', 'ModCell (control)'),
-        ('modcell3', 'glpk', '—', '#FFB3BA', 'GLPK'),
-        ('modcell3', 'cplex', 'custom', '#B5EAD7', 'CPLEX (custom)'),
-        ('modcell3', 'cplex', 'vendor', '#98D9C2', 'CPLEX (vendor)'),
-        ('modcell3', 'gurobi', 'custom', '#C3B1E1', 'Gurobi (custom)'),
-        ('modcell3', 'gurobi', 'vendor', '#B8A9D9', 'Gurobi (vendor)'),
-        ('modcell3', 'highs', 'custom', '#FFDAC1', 'HiGHS (custom)'),
-        ('modcell3', 'highs', 'vendor', '#F5C6AA', 'HiGHS (vendor)'),
-        ('modcell3', 'mosek', 'custom', '#FFF4BD', 'MOSEK (custom)'),
-        ('modcell3', 'mosek', 'vendor', '#F9E79F', 'MOSEK (vendor)'),
-    ]
-
-    for tool, solver, variant, color, label in configs:
-        q = df.query("problem==@problem and popsize==@popsize and tool==@tool and solver==@solver and variant==@variant")
-        if len(q) == 0:
-            continue
-
-        # Collect all series with generation numbers
-        all_series = []
-        for log_path in q['log_path'].unique():
-            series = extract_time_series(log_path)
-            spg_dict = spg_timeseries(series)
-            for pe, (ts, vs) in spg_dict.items():
-                if len(vs) > 0:
-                    # Create generation numbers (cumulative)
-                    gens = np.arange(1, len(vs) + 1)
-                    all_series.append((gens, vs))
-
-        if len(all_series) == 0:
-            continue
-
-        # Create common generation grid
-        max_gen = max(gens[-1] for gens, _ in all_series)
-        gen_common = np.linspace(1, max_gen, 200)
-
-        # Interpolate all series onto common grid
-        interpolated = []
-        for gens, vs in all_series:
-            if len(gens) >= 2:
-                f = interp1d(gens, vs, kind='linear', bounds_error=False, fill_value=(vs[0], vs[-1]))
-                interpolated.append(f(gen_common))
-
-        if len(interpolated) == 0:
-            continue
-
-        # Compute mean and std
-        mat = np.vstack(interpolated)
-        mean_spg = mat.mean(axis=0)
-        std_spg = mat.std(axis=0)
-
-        # Plot line with shaded std area
-        ax.plot(gen_common, mean_spg, color=color, linewidth=2, label=label)
-        ax.fill_between(gen_common, mean_spg - std_spg, mean_spg + std_spg,
-                        color=color, alpha=0.2)
-
-    ax.set_xlabel('Generation', fontsize=11, fontweight='bold')
-    ax.set_ylabel('Time per generation (s)', fontsize=11, fontweight='bold')
-    ax.set_title(f'{problem.upper()}, pop={popsize}', fontsize=12, fontweight='bold')
-    ax.legend(fontsize=8, frameon=False, loc='upper right')
-    ax.set_ylim(bottom=0)
-    ax.grid(False)
-    sns.despine(ax=ax, top=True, right=True)
-
-
-# Create WGCP generation-based plots
-print("Generating WGCP generation-based plots...")
-fig, axes = plt.subplots(1, 2, figsize=(14, 5), facecolor='white')
-for idx, popsize in enumerate([250, 500]):
-    plot_spg_vs_generation(df, 'wgcp', popsize, axes[idx])
-fig.suptitle('WGCP (ecoli-gem) - Time per Generation vs Generation', fontsize=14, fontweight='bold')
 plt.tight_layout()
-out_path = f'{FIGURES_DIR}/wgcp_spg_vs_generation.png'
+out_path = FIGURES_DIR / 'all_solver_comparison.png'
 plt.savefig(out_path, dpi=300, bbox_inches='tight')
 plt.show()
 print(f"Plot saved to: {out_path}")
 plt.close()
 
-# %%
-# Cell 10: SGCP Time per generation vs generation number
 
-print("Generating SGCP generation-based plots...")
-fig, axes = plt.subplots(1, 2, figsize=(14, 5), facecolor='white')
-for idx, popsize in enumerate([250, 500]):
-    plot_spg_vs_generation(df, 'sgcp', popsize, axes[idx])
-fig.suptitle('SGCP (ecoli-gem) - Time per Generation vs Generation', fontsize=14, fontweight='bold')
-plt.tight_layout()
-out_path = f'{FIGURES_DIR}/sgcp_spg_vs_generation.png'
+# %%
+# Time-series helpers
+
+T_GRID_S = np.linspace(60, 1800, 200)
+T_MIN_AX = T_GRID_S / 60.0
+
+
+def replicate_mean_spg_over_time(log_path):
+    """Average spg-over-time across PEs within one replicate."""
+    try:
+        pe_series = [(ts, vs) for ts, vs in spg_timeseries(extract_time_series(log_path)).values()]
+        return avg_pe_series_on_grid(pe_series, T_GRID_S)
+    except Exception as e:
+        print(f"Warning: Error processing {log_path}: {e}")
+        return None
+
+
+def aggregate_time_series(problem, popsize, tool, solver, variant):
+    """Aggregate spg time series: PE mean within replicate, then mean/std across replicates."""
+    log_paths = get_config_log_paths(df, problem, popsize, tool, solver, variant)
+    if len(log_paths) == 0:
+        return None, None
+
+    rows = []
+    for log_path in log_paths:
+        rep_mean = replicate_mean_spg_over_time(log_path)
+        if rep_mean is not None:
+            rows.append(rep_mean)
+
+    if not rows:
+        return None, None
+
+    mat = np.vstack(rows)
+    return mat.mean(axis=0), mat.std(axis=0)
+
+
+def make_timeseries_figure():
+    fig, axes = plt.subplots(2, 2, figsize=(8, 6), facecolor='white')
+    problems = ['wgcp', 'sgcp']
+    popsizes = [250, 500]
+    
+    for row_idx, problem in enumerate(problems):
+        for col_idx, popsize in enumerate(popsizes):
+            ax = axes[row_idx, col_idx]
+            ax.set_facecolor('white')
+            plotted = []
+            for tool, solver, variant, label in get_configs_to_plot(df, problem, popsize, include_custom=INCLUDE_CUSTOM):
+                mean_vals, std_vals = aggregate_time_series(problem, popsize, tool, solver, variant)
+                if mean_vals is not None:
+                    color = get_solver_color(tool, solver, variant)
+                    linestyle = '--' if variant == 'custom' else '-'
+                    ax.plot(T_MIN_AX, mean_vals, color=color, linewidth=1.5, label=label, linestyle=linestyle)
+                    ax.fill_between(T_MIN_AX, mean_vals - std_vals, mean_vals + std_vals,
+                                    color=color, alpha=0.2)
+                    plotted.append((tool, solver, variant))
+
+            ax.set_xlabel('Time (min)', fontweight='bold')
+            ax.set_ylabel('Time per generation (s/gen)', fontweight='bold')
+            ax.set_title(f'{problem.upper()}, pop={popsize} (ecoli-gem)', fontweight='bold')
+            ax.set_xlim(0, 30)
+            ax.set_ylim(bottom=0)
+            ax.set_xticks(range(0, 31, 5))
+            if ax.get_subplotspec().rowspan.start == 0 and ax.get_subplotspec().colspan.start == 1:
+                ax.legend(fontsize=8, frameon=False, loc='upper right')
+            ax.grid(False)
+            sns.despine(ax=ax, top=True, right=True)
+    plt.tight_layout()
+    return fig
+
+
+print("Generating time-series plots...")
+fig = make_timeseries_figure()
+out_path = FIGURES_DIR / 'all_spg_over_time.png'
+plt.savefig(out_path, dpi=300, bbox_inches='tight')
+plt.show()
+print(f"Plot saved to: {out_path}")
+plt.close()
+
+
+# %%
+# Generation-based plots
+
+def replicate_mean_gen_vs_time(log_path, time_grid):
+    """Average generation-vs-time across PEs within one replicate."""
+    try:
+        pe_series = []
+        for pts in extract_time_series(log_path).values():
+            if len(pts) >= 2:
+                times = np.array([p[0] for p in pts], dtype=np.float64) / 60.0
+                gens = np.array([p[1] for p in pts], dtype=np.int32)
+                unique_times, idx = np.unique(times, return_index=True)
+                unique_gens = gens[idx]
+                if len(unique_times) >= 2:
+                    pe_series.append((unique_times, unique_gens))
+        return avg_pe_series_on_grid(pe_series, time_grid)
+    except Exception as e:
+        print(f"Warning: Error processing {log_path}: {e}")
+        return None
+
+
+def plot_gen_vs_time(df, problem, popsize, ax):
+    configs = get_configs_to_plot(df, problem, popsize, include_custom=INCLUDE_CUSTOM)
+    time_common = np.linspace(0, 30, 200)
+
+    for tool, solver, variant, label in configs:
+        log_paths = get_config_log_paths(df, problem, popsize, tool, solver, variant)
+        rows = []
+        for log_path in log_paths:
+            rep_mean = replicate_mean_gen_vs_time(log_path, time_common)
+            if rep_mean is not None:
+                rows.append(rep_mean)
+
+        if not rows:
+            continue
+
+        mat = np.vstack(rows)
+        mean_gen = mat.mean(axis=0)
+        std_gen = mat.std(axis=0)
+        color = get_solver_color(tool, solver, variant)
+        linestyle = '--' if variant == 'custom' else '-'
+        ax.plot(time_common, mean_gen, color=color, linewidth=2, label=label, linestyle=linestyle)
+        ax.fill_between(time_common, mean_gen - std_gen, mean_gen + std_gen, color=color, alpha=0.2)
+
+    ax.set_xlabel('Time (min)', fontweight='bold')
+    ax.set_ylabel('Total Generation Completed', fontweight='bold')
+    ax.set_title(f'{problem.upper()}, pop={popsize}', fontweight='bold')
+    ax.set_xlim(0, 30)
+    ax.set_ylim(bottom=0)
+    if ax.get_subplotspec().rowspan.start == 0 and ax.get_subplotspec().colspan.start == 1:
+        ax.legend(fontsize=8, frameon=False, loc='upper left')
+    ax.grid(False)
+    sns.despine(ax=ax, top=True, right=True)
+
+
+print("Generating total generation vs time plots...")
+fig, axes = plt.subplots(2, 2, figsize=(8, 6), facecolor='white')
+problems = ['wgcp', 'sgcp']
+popsizes = [250, 500]
+
+for row_idx, problem in enumerate(problems):
+    for col_idx, popsize in enumerate(popsizes):
+        ax = axes[row_idx, col_idx]
+        ax.set_facecolor('white')
+        plot_gen_vs_time(df, problem, popsize, ax)
+
+fig.suptitle('Total Generation Completed vs Time (ecoli-gem)', fontsize=16, fontweight='bold')
+plt.tight_layout(rect=[0, 0, 1, 0.96])
+out_path = FIGURES_DIR / 'all_gen_vs_time.png'
 plt.savefig(out_path, dpi=300, bbox_inches='tight')
 plt.show()
 print(f"Plot saved to: {out_path}")
 plt.close()
 
 print(f"\nAll plots saved under: {FIGURES_DIR}")
+print(f"\nExecution complete. Total figures generated: {len(list(FIGURES_DIR.glob('*.png')))}")
