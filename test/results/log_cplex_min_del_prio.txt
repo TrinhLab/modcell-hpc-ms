@@ -1,0 +1,24 @@
+Using CPLEX solver
+Modcell version: 5957075582a7f417d8f000f18c40fca26d4c34a1
+Comm size: 1.
+OpenMP threads: 8
+Requesting CPLEX solver
+(PE=0) Reading initial population (path: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_cplex_wgcp.pop)...done
+Performing deletion minimization. MOEA will NOT run.
+Deletion priority network: ETH -> ETH (index 0)
+Individual:0	Original-deletions:2	New-deletions:0
+Individual:1	Original-deletions:2	New-deletions:1
+Individual:2	Original-deletions:2	New-deletions:1
+Individual:3	Original-deletions:2	New-deletions:0
+Individual:4	Original-deletions:2	New-deletions:1
+Individual:5	Original-deletions:2	New-deletions:1
+Individual:6	Original-deletions:3	New-deletions:0
+Individual:7	Original-deletions:3	New-deletions:1
+Individual:8	Original-deletions:2	New-deletions:1
+Individual:9	Original-deletions:1	New-deletions:1
+Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_del_prio_cplex.pop
+Barrier reached, all processes exiting...
+Unique solutions:		 6/7
+Non-dominated solutions:	 6/6
+Verifying Deletion Minimization (Priority=ETH): /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_cplex_wgcp.pop -> /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_del_prio_cplex.pop
+  SUCCESS: Deletion minimization constraints satisfied for 10 individuals.

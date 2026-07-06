@@ -1,0 +1,23 @@
+Using HiGHS solver
+Modcell version: 5957075582a7f417d8f000f18c40fca26d4c34a1
+Comm size: 1.
+OpenMP threads: 8
+Requesting HiGHS solver
+(PE=0) Reading initial population (path: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_highs_wgcp.pop)...done
+Performing module minimization. MOEA will NOT run.
+Individual:0	Original-modules:10	New-modules:2
+Individual:1	Original-modules:10	New-modules:0
+Individual:2	Original-modules:10	New-modules:0
+Individual:3	Original-modules:10	New-modules:1
+Individual:4	Original-modules:10	New-modules:0
+Individual:5	Original-modules:10	New-modules:0
+Individual:6	Original-modules:10	New-modules:0
+Individual:7	Original-modules:10	New-modules:0
+Individual:8	Original-modules:10	New-modules:0
+Individual:9	Original-modules:10	New-modules:3
+Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_mod_highs.pop
+Barrier reached, all processes exiting...
+Unique solutions:		 5/10
+Non-dominated solutions:	 5/5
+Verifying Module Minimization: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_highs_wgcp.pop -> /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_mod_highs.pop
+  SUCCESS: Module minimization constraints satisfied for 10 individuals.

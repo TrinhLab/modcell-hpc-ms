@@ -1,0 +1,104 @@
+Using GLPK solver
+Modcell version: 5957075582a7f417d8f000f18c40fca26d4c34a1
+Comm size: 1.
+OpenMP threads: 8
+Using GLPK solver (default)
+Reading problem data from '/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/cases/ecoli-core-fixed/ETH.mps'...
+Problem: ETH
+Objective: COST
+54 rows, 61 columns, 217 non-zeros
+261 records were read
+One free row was removed
+Constructing initial basis...
+Size of triangular part is 40
+Reading problem data from '/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/cases/ecoli-core-fixed/BUTBUT.mps'...
+Problem: BUTBUT
+Objective: COST
+55 rows, 68 columns, 241 non-zeros
+282 records were read
+One free row was removed
+Constructing initial basis...
+Size of triangular part is 47
+Reading problem data from '/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/cases/ecoli-core-fixed/BUT.mps'...
+Problem: BUT
+Objective: COST
+54 rows, 67 columns, 237 non-zeros
+278 records were read
+One free row was removed
+Constructing initial basis...
+Size of triangular part is 46
+Reading problem data from '/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/cases/ecoli-core-fixed/ETHBUT.mps'...
+Problem: ETHBUT
+Objective: COST
+55 rows, 67 columns, 235 non-zeros
+278 records were read
+One free row was removed
+Constructing initial basis...
+Size of triangular part is 45
+Reading problem data from '/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/cases/ecoli-core-fixed/IPROBUT.mps'...
+Problem: IPROBUT
+Objective: COST
+58 rows, 68 columns, 239 non-zeros
+284 records were read
+One free row was removed
+Constructing initial basis...
+Size of triangular part is 46
+Reading problem data from '/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/cases/ecoli-core-fixed/PRO.mps'...
+Problem: PRO
+Objective: COST
+58 rows, 65 columns, 229 non-zeros
+275 records were read
+One free row was removed
+Constructing initial basis...
+Size of triangular part is 44
+Reading problem data from '/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/cases/ecoli-core-fixed/IPRO.mps'...
+Problem: IPRO
+Objective: COST
+57 rows, 64 columns, 225 non-zeros
+272 records were read
+One free row was removed
+Constructing initial basis...
+Size of triangular part is 44
+Reading problem data from '/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/cases/ecoli-core-fixed/IBUTBUT.mps'...
+Problem: IBUTBUT
+Objective: COST
+60 rows, 70 columns, 244 non-zeros
+291 records were read
+One free row was removed
+Constructing initial basis...
+Size of triangular part is 49
+Reading problem data from '/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/cases/ecoli-core-fixed/PROBUT.mps'...
+Problem: PROBUT
+Objective: COST
+59 rows, 70 columns, 246 non-zeros
+290 records were read
+One free row was removed
+Constructing initial basis...
+Size of triangular part is 49
+Reading problem data from '/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/cases/ecoli-core-fixed/IBUT.mps'...
+Problem: IBUT
+Objective: COST
+59 rows, 65 columns, 227 non-zeros
+276 records were read
+One free row was removed
+Constructing initial basis...
+Size of triangular part is 44
+(PE=0) Reading initial population (path: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_glpk_wgcp.pop)...done
+Performing deletion minimization. MOEA will NOT run.
+Deletion priority network: ETH -> ETH (index 0)
+Individual:0	Original-deletions:2	New-deletions:0
+Individual:1	Original-deletions:2	New-deletions:0
+Individual:2	Original-deletions:2	New-deletions:0
+Individual:3	Original-deletions:1	New-deletions:0
+Individual:4	Original-deletions:2	New-deletions:0
+Individual:5	Original-deletions:2	New-deletions:0
+Individual:6	Original-deletions:2	New-deletions:1
+Individual:7	Original-deletions:2	New-deletions:0
+Individual:8	Original-deletions:3	New-deletions:1
+Individual:9	Original-deletions:2	New-deletions:0
+Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_del_prio_glpk.pop
+Barrier reached, all processes exiting...
+Unique solutions:		 2/2
+Non-dominated solutions:	 2/2
+Verifying Deletion Minimization (Priority=ETH): /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_glpk_wgcp.pop -> /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_del_prio_glpk.pop
+  SUCCESS: Deletion minimization constraints satisfied for 10 individuals.

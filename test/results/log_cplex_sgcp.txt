@@ -1,0 +1,14 @@
+Using CPLEX solver
+Modcell version: 5957075582a7f417d8f000f18c40fca26d4c34a1
+Comm size: 1.
+OpenMP threads: 8
+Requesting CPLEX solver
+(PE=0) Initial population not specified (initialize at random)
+PE: 0	 Generation limit reached 	 Time:0.0s
+Barrier reached, writting populations...
+Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_cplex_sgcp.pop
+Barrier reached, all processes exiting...
+Unique solutions:		 7/10
+Non-dominated solutions:	 1/7
+Verifying MOEA run: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_cplex_sgcp.pop
+  SUCCESS: MOEA constraints satisfied for 10 individuals.
