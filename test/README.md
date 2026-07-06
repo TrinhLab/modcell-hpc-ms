@@ -1,56 +1,60 @@
-Different types of tests for modcell-hpc3
+# Modcell-HPC3 Comprehensive Test Suite
 
-# How to run
-Either `./run_all` to run all tests or `./run_test <test_directory_name>` to run a specific one, e.g. `./run_test 1`  `./run_test io_1`
+This directory contains the comprehensive test suite for `modcell3`. It is designed to verify the correct compilation, execution, and logical/mathematical correctness of all 7 supported LP solvers across all core optimization and post-processing workflows.
 
-# Descriptions
+## Design Philosophy
 
-## Objective tests
+Because `modcell3` runs a multi-objective evolutionary algorithm (MOEA), different LP solvers can lead to different search trajectories due to minor numerical differences, floating-point tolerances, and different simplex/interior-point paths. Therefore, strict bitwise or exact value comparisons of final populations across different solvers are not mathematically sound.
 
-These are integration tests checking:
-1. Objective values computed by modcell-hpc3 can be reproduced independently (by Matlab ModCell2)
-2. Known cases produce expected solutions
+Furthermore, post-processing utilities like the module minimizer and deletion minimizer are new additions and cannot be verified via legacy MATLAB scripts.
 
-All tests use MATLAB validation via `test_objectives` function with `initCobraToolbox(false)` for objective verification.
+To solve this, this test suite uses a **logical and mathematical constraint verification** approach. It verifies that:
+1. **Execution**: The binary runs and exits cleanly (exit code 0) for each solver and mode.
+2. **Output Structure**: The generated `.pop` file is structurally valid (correct metadata, correct number of individuals, matching objectives and modules).
+3. **Conversion**: The `pop2csv.py` script successfully converts the `.pop` file to `.csv`.
+4. **MOEA Logical Correctness**:
+   - All objectives are valid floats (not NaN, not Inf).
+   - All objectives are non-negative (>= 0.0 within tolerance).
+   - At least one individual in the population has a non-zero objective (verifying that the solver is successfully solving the LP and finding non-trivial solutions).
+5. **Module Minimization Correctness**:
+   - Deletions are completely unchanged.
+   - For each individual, the number of module reactions is less than or equal to the input individual's module reaction count.
+   - Output module reactions are a strict subset of input module reactions.
+   - Objective values are preserved (greater than or equal to input objectives within a numerical tolerance of 1e-5).
+6. **Deletion Minimization Correctness**:
+   - For each individual, the number of deletions is less than or equal to the input individual's deletion count.
+   - Output deletions are a strict subset of input deletions.
+   - Module assignments are completely unchanged.
+   - Objective values are preserved (greater than or equal to input objectives within a numerical tolerance of 1e-5).
+   - For priority-based deletion minimization, only the prioritized model's objective is strictly preserved, allowing other objectives to decrease as intended.
 
-### sGCP Tests (Strong Goal Constraint Programming)
-- 1 : Basic sGCP test with beta = 0
-- 2 : Basic sGCP test with beta > 0
-- 9 : sGCP test reading from an initial population (dual-run)
-- 10 : sGCP test with beta = 0 + MPI (4 processes)
-- 11 : sGCP test with beta > 0 + MPI (4 processes)
-- 12 : sGCP test with MPI + migration topology (4 processes)
+This approach is **100% solver-independent**, extremely fast, and mathematically rigorous.
 
-### wGCP Tests (Weak Goal Constraint Programming)
-- 3 : wGCP test reading from an initial population (dual-run)
-- 4 : Basic wGCP test with beta = 0 + MPI (4 processes)
-- 5 : Basic wGCP test with beta > 0 + MPI (4 processes)
-- 6 : wGCP test with MPI + migration topology (4 processes)
-- 7 : Basic wGCP test with beta = 0
-- 8 : Basic wGCP test with beta > 0
+## Test Suite Structure
 
-**Note:** All tests now use `MODCELLHPC3_PATH` environment variable and include `python` before `pop2csv.py` calls.
+- `test_all.sh`: The main test runner script. It loops through all 7 solvers and runs the 5 test types for each.
+- `verify_logical_correctness.py`: A Python script that parses `.pop` files and verifies the logical/mathematical constraints for MOEA, module minimization, and deletion minimization.
+- `results/`: Directory where test logs, `.pop`, and `.csv` outputs are written.
 
-## Other tests
+## Supported Solvers
 
-Test io:
-- io_1 : tests csv2pop
-- io_2 : tests that pop2csv correctly identifies individuals that violate constraints, duplicates, and non-dominated individuals in a .pop file
+The test suite automatically tests all 7 solvers:
+- **GLPK** (`glpk`)
+- **Gurobi** (`gurobi`)
+- **CPLEX** (`cplex`)
+- **HiGHS** (`highs`)
+- **SCIP** (`scip`)
+- **MOSEK** (`mosek`)
+- **Coin CLP** (`clp`)
 
-Test module minimizer:
-- min_1 : Tests the module minimization mode of modcell-hpc3 with sGCP
-- min_2 : Tests the module minimization mode of modcell-hpc3 with wGCP
+If a solver is not compiled into the `modcell3` binary, the test suite automatically detects the fallback warning and marks that solver's tests as `SKIP` instead of failing.
 
-Test tools:
-- tools_1: Tests mc_coalesce_modules
-- tools_2: Tests mc_dropbelowcomp
+## How to Run
 
-## Solver verification tests
+To run the complete test suite, execute:
 
-These tests verify that all LP solvers run without crashes. No MATLAB validation is performed.
+```bash
+./test/test_all.sh
+```
 
-- 13: Quick solver smoke test — runs both wGCP and sGCP with all solvers (glpk, gurobi, cplex, highs, scip, mosek) on ecoli-gem. Verifies clean exit, non-empty output, successful CSV conversion, and (for SCIP) nonzero objectives matching GLPK reference output from the same seed/settings via `check_scip_objectives.py`.
-
-  OpenMP correctness (optional): `bash test/13/test_openmp.sh` runs ecoli-gem wGCP with GLPK at `OMP_NUM_THREADS=1` vs `2` and compares CSV objectives. Run existing test 13 with `OMP_NUM_THREADS=1` to confirm the OpenMP-linked binary still passes the solver smoke suite.
-
-  sGCP smoke (optional): `bash test/13/test_sgcp.sh` runs ecoli-gem sGCP with GLPK and asserts at least one nonzero objective (min-product phase-2 formulation).
+All test outputs and detailed logs are written to `test/results/`.

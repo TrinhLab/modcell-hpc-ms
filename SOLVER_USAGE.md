@@ -4,7 +4,7 @@
 
 ModCell-HPC3 supports multiple LP solvers through a unified abstraction layer:
 - **GLPK** (default): Open-source, always available
-- **Gurobi**, **CPLEX**, **HiGHS**, **SCIP**, **MOSEK**: Optional (compiled if libraries are found)
+- **Gurobi**, **CPLEX**, **HiGHS**, **SCIP**, **MOSEK**, **Coin CLP (Clp)**: Optional (compiled automatically if headers and libraries are found)
 
 ## Usage
 
@@ -18,6 +18,9 @@ Use the `--solver` or `-l` command-line option:
 
 # Use Gurobi (if compiled with Gurobi support)
 ./modcell3 -l gurobi cases/ecoli-gem/ output.pop
+
+# Use Coin CLP (if compiled with CLP support)
+./modcell3 -l clp cases/ecoli-gem/ output.pop
 
 # Default is GLPK if not specified
 ./modcell3 cases/ecoli-gem/ output.pop
@@ -39,6 +42,7 @@ Optional per-solver tuning via `--solver-params-dir`:
 | SCIP | `scip.set` |
 | MOSEK | `mosek.par` |
 | GLPK | *(ignored — no param file support)* |
+| Coin CLP (Clp) | *(ignored — no param file support)* |
 
 **Behavior:**
 - If `--solver-params-dir` is **not** set: built-in defaults in C++ are used.
@@ -74,56 +78,62 @@ Look for:
     --solver-params-dir=DIR      Directory with solver-specific parameter files
 ```
 
-## Compilation
+## Compilation and Auto-Detection
 
-### GLPK Only (Default)
+The build system in ModCell-HPC3 features automatic detection of all available LP solvers. There is no need to specify which solver to compile manually; the `src/Makefile` checks for the presence of headers and libraries for each solver at their configured paths.
 
+### Building the Application
+
+Simply run:
 ```bash
 cd src
 make
 ```
 
-### With Gurobi Support
+During the build process, you will see output indicating which solvers were auto-detected and included, for example:
+```text
+[✓] Gurobi found: including support
+[✓] CPLEX found: including support
+[✓] HiGHS found: including support
+[✓] SCIP found: including support
+[✓] MOSEK found: including support
+[✓] Clp found: including support
 
-```bash
-cd src
-make solver=gurobi
+Building modcell3 with 6 additional solver(s)
 ```
 
-This will:
-- Add `-DUSE_GUROBI` compiler flag
-- Link against Gurobi libraries
-- Enable Gurobi solver selection at runtime
+If a solver's header or library is not found at the specified path, it will be skipped gracefully:
+```text
+[✗] MOSEK: header not found at /path/to/mosek.h - skipping
+```
 
-**Important**: Set the library path before running:
+### Configuring Solver Paths
+
+To configure the paths for your local installations of optional solvers, edit the corresponding `*_DIR` variables in `src/Makefile`:
+
+- `GLPK_DIR` (Required)
+- `GUROBI_DIR`
+- `CPLEX_DIR`
+- `HIGHS_DIR`
+- `SCIP_DIR`
+- `MOSEK_DIR`
+- `CLP_DIR`
+
+Alternatively, you can override these paths from the command line when compiling:
+```bash
+make GUROBI_DIR=/custom/path/to/gurobi CLP_DIR=/custom/path/to/clp
+```
+
+### Shared Library Paths (LD_LIBRARY_PATH)
+
+For solvers that link dynamically (such as Gurobi, SCIP, MOSEK, or Clp), you must ensure their library directories are included in your `LD_LIBRARY_PATH` environment variable before running `modcell3`.
+
+For example, on the UTK cluster, you can load them or set them in your environment:
 ```bash
 export LD_LIBRARY_PATH=/lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/gurobi1301/linux64/lib:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=/lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/scipoptsuite-10.0.1/lib64:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=/lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/Clp_install/lib:$LD_LIBRARY_PATH
 ```
-
-Or add to your `.bashrc`:
-```bash
-echo 'export LD_LIBRARY_PATH=/lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/gurobi1301/linux64/lib:$LD_LIBRARY_PATH' >> ~/.bashrc
-```
-
-## Configuration
-
-### Gurobi Path
-
-The Makefile uses this default Gurobi path:
-```makefile
-GUROBI_DIR ?= /lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/gurobi1301/linux64
-```
-
-To use a different Gurobi installation:
-```bash
-make solver=gurobi GUROBI_DIR=/path/to/gurobi
-```
-
-### Solver Fallback
-
-If Gurobi is requested but not available:
-- At compile time: Falls back to GLPK automatically
-- At runtime: Shows warning and uses GLPK
 
 ## Performance Comparison
 
@@ -143,20 +153,23 @@ Expected improvements with Gurobi:
 ### Solver Abstraction Layer
 
 Files:
-- `src/lp_solver.h` - Unified solver interface
-- `src/lp_solver.cpp` - Implementation for both GLPK and Gurobi
+- `src/lp_solver_interface.h` - Abstract base class (`LPSolverImpl`) and C API definitions
+- `src/lp_solver.h` - Unified solver interface handle
+- `src/lp_solver.cpp` - Factory pattern implementation, dispatcher to solver-specific backends
+- `src/lp_solver_glpk.cpp/h`, `src/lp_solver_gurobi.cpp/h`, `src/lp_solver_clp.cpp/h`, etc. - Concrete solver implementations
 
 Key functions:
-- `solver_init()` - Initialize solver
-- `solver_create_problem()` - Create LP problem
+- `solver_init()` - Initialize solver backend and load parameters
+- `solver_create_problem()` - Factory function to create LP problem
 - `solver_simplex()` - Solve LP
-- `solver_get_col_prim()` - Get solution values
+- `solver_get_col_prim()` - Retrieve primal solution value
+- `solver_cache_objective()` / `solver_restore_objective()` - Cache and restore objective coefficients
+- `solver_set_min_product_objective()` - Configure solver to minimize product secretion flux
+- `solver_set_phase()` - Configure solver phase (growth vs non-growth)
 
 ### Memory Management
 
-- GLPK: Uses native GLPK structures
-- Gurobi: Uses C++ objects with automatic cleanup
-- Both: Unified LPSolver structure
+All core data structures (`Individual`, `Population`, `LPproblem`, `MCproblem`) have been fully modernized using C++ standard containers (`std::vector`, `std::string`) and RAII memory management, eliminating manual C-style `malloc`/`free` and preventing memory leaks.
 
 ## Example Test Cases
 
@@ -176,15 +189,30 @@ cd test
     ../cases/ecoli-core/lac__D.mps out.pop
 ```
 
+### Test with Coin CLP
+```bash
+cd test
+# Same test with Coin CLP
+../src/modcell3 -a 5 -b 0 -n 100 -s 100 -l clp \
+    ../cases/ecoli-core/lac__D.mps out.pop
+```
+
 ## Troubleshooting
 
-### "Gurobi requested but not compiled with USE_GUROBI"
+### "Solver requested but not compiled with support"
 
-**Solution**: Recompile with Gurobi support:
+**Solution**: Recompile after verifying that the corresponding solver's directory variable (`*_DIR`) is set correctly in `src/Makefile` and that both the headers and libraries exist at that location. Run:
 ```bash
 cd src
 make clean
-make solver=gurobi
+make
+```
+
+### Shared library loading errors (e.g., `error while loading shared libraries: libgurobi130.so`)
+
+**Solution**: Ensure that the directory containing the shared library is added to your `LD_LIBRARY_PATH` environment variable:
+```bash
+export LD_LIBRARY_PATH=/path/to/solver/lib:$LD_LIBRARY_PATH
 ```
 
 ### Gurobi license errors
@@ -196,18 +224,6 @@ gurobi_cl --license
 
 # Set license file location
 export GRB_LICENSE_FILE=/path/to/gurobi.lic
-```
-
-### Linking errors with Gurobi
-
-**Solution**: Verify Gurobi installation path in Makefile:
-```bash
-cd src
-# Check current setting
-grep GUROBI_DIR Makefile
-
-# Use custom path
-make solver=gurobi GUROBI_DIR=/your/gurobi/path
 ```
 
 ## Integration with Existing Workflows

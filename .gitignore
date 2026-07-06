@@ -12,6 +12,7 @@ runs/
 glpk/
 bin/
 notes
+.ipynb_checkpoints/
 *.log
 .vscode/
 documentations/
@@ -19,3 +20,4 @@ benchmark/results_v2/
 benchmark/results_v3/
 benchmark/results_gem_148/
 benchmark/
+test/results/

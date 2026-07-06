@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.3
 #   kernelspec:
-#     display_name: gpyjp
+#     display_name: Python 3
 #     language: python
-#     name: gpy_jupyter
+#     name: python3
 # ---
 
 # %%
@@ -309,7 +309,7 @@ def get_configs_to_plot(df, problem, popsize, include_custom=False):
     if problem == 'wgcp':
         data = get_config_data(df, problem, popsize, 'modcell', 'glpk', '—')
         if len(data) > 0:
-            configs.append(('modcell', 'glpk', '—', 'ModCell C (GLPK)'))
+            configs.append(('modcell', 'glpk', '—', 'ModCell C'))
     # GLPK
     data = get_config_data(df, problem, popsize, 'modcell3', 'glpk', '—')
     if len(data) > 0:
@@ -348,9 +348,9 @@ def plot_solver_comparison(df, problem, popsize, ax):
 
     ax.bar(positions, means, yerr=stds, capsize=5, color=colors, alpha=0.8,
            edgecolor='black', linewidth=1.2)
-    ax.set_ylabel('Time per generation (s)', fontweight='bold')
+    ax.set_ylabel('Time/generation (s)', fontweight='bold')
     ax.set_xticks(positions)
-    ax.set_xticklabels(labels, rotation=45, ha='right')
+    ax.set_xticklabels(labels, rotation=90, ha='center')
     ax.set_ylim(0, max(m + s for m, s in zip(means, stds)) * 1.05)
     ax.grid(False)
     sns.despine(ax=ax, top=True, right=True)
@@ -358,7 +358,7 @@ def plot_solver_comparison(df, problem, popsize, ax):
 
 # Generate bar plots (2x2 grid)
 print("Generating solver comparison bar plots...")
-fig, axes = plt.subplots(2, 2, figsize=(8, 6), facecolor='white')
+fig, axes = plt.subplots(2, 2, figsize=(6, 6), facecolor='white')
 problems = ['wgcp', 'sgcp']
 popsizes = [250, 500]
 
@@ -367,7 +367,7 @@ for row_idx, problem in enumerate(problems):
         ax = axes[row_idx, col_idx]
         ax.set_facecolor('white')
         plot_solver_comparison(df, problem, popsize, ax)
-        ax.set_title(f'Solver Comparison: {problem.upper()}, pop={popsize} (ecoli-gem)', fontweight='bold')
+        ax.set_title(f'{problem.upper()}, pop={popsize}', fontweight='bold')
 
 plt.tight_layout()
 out_path = FIGURES_DIR / 'all_solver_comparison.png'
@@ -414,7 +414,7 @@ def aggregate_time_series(problem, popsize, tool, solver, variant):
 
 
 def make_timeseries_figure():
-    fig, axes = plt.subplots(2, 2, figsize=(8, 6), facecolor='white')
+    fig, axes = plt.subplots(2, 2, figsize=(6, 5), facecolor='white')
     problems = ['wgcp', 'sgcp']
     popsizes = [250, 500]
     
@@ -434,13 +434,13 @@ def make_timeseries_figure():
                     plotted.append((tool, solver, variant))
 
             ax.set_xlabel('Time (min)', fontweight='bold')
-            ax.set_ylabel('Time per generation (s/gen)', fontweight='bold')
-            ax.set_title(f'{problem.upper()}, pop={popsize} (ecoli-gem)', fontweight='bold')
+            ax.set_ylabel('Time/generation (s)', fontweight='bold')
+            ax.set_title(f'{problem.upper()}, pop={popsize}', fontweight='bold')
             ax.set_xlim(0, 30)
             ax.set_ylim(bottom=0)
             ax.set_xticks(range(0, 31, 5))
-            if ax.get_subplotspec().rowspan.start == 0 and ax.get_subplotspec().colspan.start == 1:
-                ax.legend(fontsize=8, frameon=False, loc='upper right')
+            if ax.get_subplotspec().rowspan.start == 0 and ax.get_subplotspec().colspan.start == 0:
+                ax.legend(fontsize=8, frameon=False, loc='upper right', ncol=2)
             ax.grid(False)
             sns.despine(ax=ax, top=True, right=True)
     plt.tight_layout()
@@ -501,7 +501,7 @@ def plot_gen_vs_time(df, problem, popsize, ax):
         ax.fill_between(time_common, mean_gen - std_gen, mean_gen + std_gen, color=color, alpha=0.2)
 
     ax.set_xlabel('Time (min)', fontweight='bold')
-    ax.set_ylabel('Total Generation Completed', fontweight='bold')
+    ax.set_ylabel('Total Generations', fontweight='bold')
     ax.set_title(f'{problem.upper()}, pop={popsize}', fontweight='bold')
     ax.set_xlim(0, 30)
     ax.set_ylim(bottom=0)
@@ -512,7 +512,7 @@ def plot_gen_vs_time(df, problem, popsize, ax):
 
 
 print("Generating total generation vs time plots...")
-fig, axes = plt.subplots(2, 2, figsize=(8, 6), facecolor='white')
+fig, axes = plt.subplots(2, 2, figsize=(6, 6), facecolor='white')
 problems = ['wgcp', 'sgcp']
 popsizes = [250, 500]
 
@@ -522,7 +522,7 @@ for row_idx, problem in enumerate(problems):
         ax.set_facecolor('white')
         plot_gen_vs_time(df, problem, popsize, ax)
 
-fig.suptitle('Total Generation Completed vs Time (ecoli-gem)', fontsize=16, fontweight='bold')
+# fig.suptitle('Total Generation Completed vs Time (ecoli-gem)', fontsize=16, fontweight='bold')
 plt.tight_layout(rect=[0, 0, 1, 0.96])
 out_path = FIGURES_DIR / 'all_gen_vs_time.png'
 plt.savefig(out_path, dpi=300, bbox_inches='tight')

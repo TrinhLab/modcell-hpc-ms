@@ -10,7 +10,8 @@ This version keeps the original workflow and output formats while adding a moder
 
 - Core source migrated from C to C++ (`.cpp` + modern headers)
 - Improved type safety (`nullptr`, explicit casts, cleaner interfaces)
-- Memory-safety improvements in key paths (RAII patterns in modernized components)
+- Modern C++ standard containers (`std::vector`, `std::string`) and RAII memory safety throughout (no manual C-style `malloc`/`free` for individuals, populations, or LP problems)
+- Wall-clock timing using `MPI_Wtime()` for accurate multi-threaded timing
 - Backward-compatible behavior with existing test and workflow expectations
 
 ### 2) Solver-agnostic architecture
@@ -23,9 +24,17 @@ This version keeps the original workflow and output formats while adding a moder
   - HiGHS
   - SCIP
   - MOSEK
+  - Coin CLP (Clp)
 - Graceful fallback to GLPK when optional solvers are not compiled/available
 
-### 3) Build and deployment quality-of-life
+### 3) High-performance multi-threading & sGCP optimizations
+
+- **OpenMP Parallelization**: Production-network fitness evaluation is parallelized with OpenMP over model index `k` inside each MPI rank, providing massive speedups on multi-core systems.
+- **Optimized sGCP Evaluation**: Sequential Growth-Coupled Production (sGCP) evaluation is highly optimized with:
+  - **Early Exit**: Avoids the second LP solve entirely if the growth-phase product flux is zero, saving up to 50% of sGCP evaluation time.
+  - **Objective Caching & Phase Setting**: Efficiently switches objective functions and simplex algorithms (dual simplex for growth, primal simplex for non-growth) without rebuilding models.
+
+### 4) Build and deployment quality-of-life
 
 - MPI + C++ build flow (`mpic++`)
 - Build profiles for debug/optimized/portable runs
@@ -68,6 +77,7 @@ Optional (for additional solver support):
 - HiGHS
 - SCIP
 - MOSEK
+- Coin CLP (Clp)
 
 > Notes:
 >
@@ -126,6 +136,7 @@ Adjust these variables as needed:
 - `HIGHS_DIR`
 - `SCIP_DIR`
 - `MOSEK_DIR`
+- `CLP_DIR`
 
 If detected, solver backends are compiled in automatically.
 
@@ -176,6 +187,7 @@ Use `-l` or `--solver`:
 - `./src/modcell3 -l highs /path/to/problem_dir output.pop`
 - `./src/modcell3 -l scip /path/to/problem_dir output.pop`
 - `./src/modcell3 -l mosek /path/to/problem_dir output.pop`
+- `./src/modcell3 -l clp /path/to/problem_dir output.pop`
 
 If an optional solver was not compiled in, execution falls back to GLPK with a warning.
 
@@ -195,14 +207,17 @@ If an optional solver was not compiled in, execution falls back to GLPK with a w
   - `io/pop2csv.py`
   - `io/csv2pop.py`
 
-## Solution filtering utilities
+## Solution filtering and post-processing utilities
 
 - Minimize futile module reactions:
-  - run with `--minimize_modules`
-  - see `test/min_1/test.sh`
+  - Run with `--minimize_modules`
+  - See `test/min_1/test.sh`
+- Minimize reaction deletions:
+  - Run with `--deletion_minimizer`
+  - Prioritize a specific network with `--deletion_priority STRING`
 - Coalesce module variants with same deletions:
-  - use `tools/mc_coalesce_modules`
-  - see `test/tools_1/test.sh`
+  - Use `tools/mc_coalesce_modules`
+  - See `test/tools_1/test.sh`
 
 ---
 
