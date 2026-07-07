@@ -13,6 +13,5 @@ glpk/
 bin/
 notes
 .ipynb_checkpoints/
-*.log
 .vscode/
 documentations/
