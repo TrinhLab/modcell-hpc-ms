@@ -143,6 +143,14 @@ double CLPSolver::get_col_prim(int col_idx) {
     return model_->primalColumnSolution()[col_idx];
 }
 
+double CLPSolver::get_col_dual(int col_idx) {
+    const int n = model_->numberColumns();
+    if (col_idx < 0 || col_idx >= n) {
+        return 0.0;
+    }
+    return model_->dualColumnSolution()[col_idx];
+}
+
 int CLPSolver::simplex() {
     int ret;
     if (phase_ == SOLVER_PHASE_NONGROWTH) {

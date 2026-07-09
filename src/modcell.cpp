@@ -74,6 +74,8 @@ static char args_doc[] = "PROBLEM_DIR OUTPUT_FILE";
 #define OPT_DELETION_PRIORITY  3      /* --deletion_priority */
 #define OPT_SOLVER_PARAMS_DIR  4      /* --solver-params-dir */
 #define OPT_PRINT_INTERVAL  5         /* --print-interval */
+#define OPT_FAST_DELETIONS  6         /* --fast_deletions */
+#define OPT_VERIFY_FAST_DELETIONS  7  /* --verify_fast_deletions */
 
 /* The options we understand. */
 static struct argp_option options[] = {
@@ -98,6 +100,8 @@ static struct argp_option options[] = {
   {"minimize_modules",               OPT_MINIMIZE_MR ,0, 0, "Run module reaction minimizer instead of MOEA"},
   {"deletion_minimizer",            OPT_MINIMIZE_DELETIONS ,0, 0, "Run deletion minimizer instead of MOEA"},
   {"deletion_priority",             OPT_DELETION_PRIORITY, "STRING", 0, "Production network name to prioritize during deletion minimization (only that network's objective is checked). Use with --deletion_minimizer."},
+  {"fast_deletions",                OPT_FAST_DELETIONS, 0, 0, "Use reduced-cost shortcuts during deletion minimization (priority mode only). Use with --deletion_minimizer."},
+  {"verify_fast_deletions",         OPT_VERIFY_FAST_DELETIONS, 0, 0, "Verify fast deletion shortcuts against full LP checks and report mismatches. Use with --fast_deletions."},
   { 0 }
 };
 
@@ -106,7 +110,7 @@ struct arguments
 {
   char *args[2];     /* arg1 and arg2 */
   char *objective_type, *initial_population, *solver, *deletion_priority, *solver_params_dir;
-  int alpha, beta, seed, max_run_time, migration_interval, population_size, verbose, n_generations, migration_policy, migration_topology, minimize_modules, minimize_deletions, print_interval;
+  int alpha, beta, seed, max_run_time, migration_interval, population_size, verbose, n_generations, migration_policy, migration_topology, minimize_modules, minimize_deletions, fast_deletions, verify_fast_deletions, print_interval;
   float crossover_probability, mutation_probability, migration_fraction;
 };
 
@@ -184,6 +188,12 @@ parse_opt (int key, char *arg, struct argp_state *state)
       break;
     case OPT_SOLVER_PARAMS_DIR:
       arguments->solver_params_dir = arg;
+      break;
+    case OPT_FAST_DELETIONS:
+      arguments->fast_deletions = 1;
+      break;
+    case OPT_VERIFY_FAST_DELETIONS:
+      arguments->verify_fast_deletions = 1;
       break;
 
     case ARGP_KEY_ARG:
@@ -645,6 +655,8 @@ main (int argc, char **argv)
     arguments.migration_topology = 0;
     arguments.minimize_modules = 0;
     arguments.minimize_deletions = 0;
+    arguments.fast_deletions = 0;
+    arguments.verify_fast_deletions = 0;
     arguments.deletion_priority = const_cast<char*>("");
 
     argp_parse (&argp, argc, argv, 0, 0, &arguments);
@@ -723,7 +735,10 @@ main (int argc, char **argv)
                 fprintf (stderr, "error: Module minimization does not run in parallel so invoke without MPI.\n");
                 exit(-1);
             }
+        reset_lp_solve_count();
         minimize_mr(&mcp, initial_population);
+        if (mcp.verbose)
+            printf("LP solves (module minimizer): %ld\n", get_lp_solve_count());
     }
     else if (arguments.minimize_deletions)  {
         printf("Performing deletion minimization. MOEA will NOT run.\n");
@@ -743,7 +758,19 @@ main (int argc, char **argv)
             printf("Deletion priority network: %s -> %s (index %d)\n", arguments.deletion_priority, mps_model_name, priority_k);
             free(mps_model_name);
         }
-        minimize_deletions(&mcp, initial_population, priority_k);
+        if (arguments.verify_fast_deletions && !arguments.fast_deletions) {
+            fprintf(stderr, "error: --verify_fast_deletions requires --fast_deletions\n");
+            exit(-1);
+        }
+        if (arguments.fast_deletions && priority_k < 0) {
+            fprintf(stderr, "error: --fast_deletions requires --deletion_priority\n");
+            exit(-1);
+        }
+        reset_lp_solve_count();
+        minimize_deletions(&mcp, initial_population, priority_k,
+                           arguments.fast_deletions, arguments.verify_fast_deletions);
+        if (mcp.verbose)
+            printf("LP solves (deletion minimizer): %ld\n", get_lp_solve_count());
     }
     else
         run_moea(&mcp, initial_population);

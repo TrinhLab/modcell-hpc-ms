@@ -1,5 +1,5 @@
 Using GLPK solver
-Modcell version: 5957075582a7f417d8f000f18c40fca26d4c34a1
+Modcell version: a600d56f0aefd0f241f87f6e7893452aa8efe4ad
 Comm size: 1.
 OpenMP threads: 8
 Using GLPK solver (default)
@@ -96,6 +96,7 @@ Individual:6	Original-deletions:2	New-deletions:1
 Individual:7	Original-deletions:2	New-deletions:0
 Individual:8	Original-deletions:3	New-deletions:1
 Individual:9	Original-deletions:2	New-deletions:0
+LP solves (deletion minimizer): 86
 Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_del_prio_glpk.pop
 Barrier reached, all processes exiting...
 Unique solutions:		 2/2

@@ -1,0 +1,25 @@
+Using Clp solver
+Modcell version: a600d56f0aefd0f241f87f6e7893452aa8efe4ad
+Comm size: 1.
+OpenMP threads: 8
+Requesting Clp solver
+(PE=0) Reading initial population (path: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_clp_wgcp.pop)...done
+Performing deletion minimization. MOEA will NOT run.
+Deletion priority network: ETH -> ETH (index 0)
+Individual:0	Original-deletions:2	New-deletions:2
+Individual:1	Original-deletions:2	New-deletions:0
+Individual:2	Original-deletions:2	New-deletions:1
+Individual:3	Original-deletions:2	New-deletions:1
+Individual:4	Original-deletions:2	New-deletions:1
+Individual:5	Original-deletions:2	New-deletions:2
+Individual:6	Original-deletions:2	New-deletions:1
+Individual:7	Original-deletions:2	New-deletions:0
+Individual:8	Original-deletions:2	New-deletions:0
+Individual:9	Original-deletions:2	New-deletions:0
+LP solves (deletion minimizer): 112
+Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_del_fast_clp.pop
+Barrier reached, all processes exiting...
+Unique solutions:		 4/6
+Non-dominated solutions:	 4/4
+Verifying Deletion Minimization (Priority=ETH): /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_clp_wgcp.pop -> /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_del_fast_clp.pop
+  SUCCESS: Deletion minimization constraints satisfied for 10 individuals.

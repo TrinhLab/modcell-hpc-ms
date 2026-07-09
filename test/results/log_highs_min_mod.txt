@@ -1,5 +1,5 @@
 Using HiGHS solver
-Modcell version: 5957075582a7f417d8f000f18c40fca26d4c34a1
+Modcell version: a600d56f0aefd0f241f87f6e7893452aa8efe4ad
 Comm size: 1.
 OpenMP threads: 8
 Requesting HiGHS solver
@@ -15,6 +15,7 @@ Individual:6	Original-modules:10	New-modules:0
 Individual:7	Original-modules:10	New-modules:0
 Individual:8	Original-modules:10	New-modules:0
 Individual:9	Original-modules:10	New-modules:3
+LP solves (module minimizer): 206
 Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_mod_highs.pop
 Barrier reached, all processes exiting...
 Unique solutions:		 5/10

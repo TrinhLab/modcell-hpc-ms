@@ -45,6 +45,8 @@ enum class MigrationTopology {
                                      * separate GRB_DoubleParam_TimeLimit (seconds) configured in lp_solver.cpp. */
 #define LP_MSG_LEV GLP_MSG_OFF 	/* GLP output, options are: GLP_MSG_ERR  (will sometimes indicate that an LP could not be solved due to numerical issues), GLP_MSG_ALL (usefull for debuggin), or GLP_MSG_OFF (to avoid output)*/
 #define OBJ_TOL 0.015 		/* Tolerance value to consider two objectives different. Currently only look at two decimal digits, the 0.005 in the last place is for rounding */
+#define FLUX_TOL 1e-7 		/* Flux below this is treated as zero for module-skip shortcut */
+#define DUAL_TOL 1e-7 		/* Reduced cost below this is treated as non-binding for deletion-skip shortcut */
 
 /* Parameters */
 #define DEFAULT_PRINT_INTERVAL 10  /* Default generations between progress log lines */
@@ -170,7 +172,12 @@ int find_domination(MCproblem *mcp, Individual *indv_a, Individual *indv_b);
 void copy_individual(Individual *indv_source, Individual *indv_dest);
 void swap_individual(Individual *indv_a, Individual *indv_b);
 void combine_populations(Population *pop1, Population *pop2, Population *combined_pop);
-void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bound);
+void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bound,
+                       double *out_growth_flux = nullptr,
+                       double *out_nongrowth_flux = nullptr,
+                       double *out_growth_dual = nullptr);
+long get_lp_solve_count();
+void reset_lp_solve_count();
 
 /* moea.cpp */
 void run_moea(MCproblem *mcp, Population *initial_population);
@@ -179,6 +186,7 @@ void run_moea(MCproblem *mcp, Population *initial_population);
 void minimize_mr(MCproblem *mcp, Population *parent_population);
 
 /* deletion_minimizer.cpp */
-void minimize_deletions(MCproblem *mcp, Population *parent_population, int priority_k);
+void minimize_deletions(MCproblem *mcp, Population *parent_population, int priority_k,
+                        int fast_deletions, int verify_fast_deletions);
 
 #endif // MODCELL_H

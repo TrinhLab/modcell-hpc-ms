@@ -68,6 +68,10 @@ double GLPKSolver::get_col_prim(int col_idx) {
     return glp_get_col_prim(prob, col_idx + 1);
 }
 
+double GLPKSolver::get_col_dual(int col_idx) {
+    return glp_get_col_dual(prob, col_idx + 1);
+}
+
 void GLPKSolver::cache_objective() {
     int n = glp_get_num_cols(prob);
     cached_obj_.resize(static_cast<size_t>(n));

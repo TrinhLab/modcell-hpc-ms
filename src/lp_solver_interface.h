@@ -57,6 +57,7 @@ public:
     virtual double get_col_ub(int col_idx) = 0;
     virtual void set_col_bnds(int col_idx, int bound_type, double lb, double ub) = 0;
     virtual double get_col_prim(int col_idx) = 0;
+    virtual double get_col_dual(int col_idx) = 0;
     
     /* Problem solving */
     virtual int simplex() = 0;
@@ -80,6 +81,7 @@ struct LPSolver {
 
 /* Solver initialization and management */
 void solver_init(SolverType solver_type, int verbose, const char *params_dir, int mpi_pe);
+SolverType solver_get_type();
 const char* solver_get_param_file();
 LPSolver* solver_create_problem();
 void solver_free_problem(LPSolver *solver);
@@ -93,6 +95,7 @@ double solver_get_col_lb(LPSolver *solver, int col_idx);
 double solver_get_col_ub(LPSolver *solver, int col_idx);
 void solver_set_col_bnds(LPSolver *solver, int col_idx, int bound_type, double lb, double ub);
 double solver_get_col_prim(LPSolver *solver, int col_idx);
+double solver_get_col_dual(LPSolver *solver, int col_idx);
 
 /* Problem loading */
 int solver_read_mps(LPSolver *solver, const char *filename);

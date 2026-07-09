@@ -1,5 +1,5 @@
 Using Clp solver
-Modcell version: 5957075582a7f417d8f000f18c40fca26d4c34a1
+Modcell version: a600d56f0aefd0f241f87f6e7893452aa8efe4ad
 Comm size: 1.
 OpenMP threads: 8
 Requesting Clp solver

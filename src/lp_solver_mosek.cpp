@@ -170,6 +170,17 @@ double MOSEKSolver::get_col_prim(int col_idx) {
     return xx;
 }
 
+double MOSEKSolver::get_col_dual(int col_idx) {
+    double slx = 0.0;
+    double sux = 0.0;
+    MSKrescodee r1 = MSK_getslxslice(task, MSK_SOL_BAS, col_idx, col_idx + 1, &slx);
+    MSKrescodee r2 = MSK_getsuxslice(task, MSK_SOL_BAS, col_idx, col_idx + 1, &sux);
+    if (r1 != MSK_RES_OK || r2 != MSK_RES_OK) {
+        return 0.0;
+    }
+    return slx - sux;
+}
+
 int MOSEKSolver::simplex() {
     MSKoptimizertypee opt = (phase_ == SOLVER_PHASE_NONGROWTH)
         ? MSK_OPTIMIZER_PRIMAL_SIMPLEX

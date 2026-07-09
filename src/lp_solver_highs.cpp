@@ -182,6 +182,22 @@ double HighsSolver::get_col_prim(int col_idx) {
     return 0.0;
 }
 
+double HighsSolver::get_col_dual(int col_idx) {
+    const HighsLp& lp = highs.getLp();
+
+    if (col_idx < 0 || col_idx >= lp.num_col_) {
+        return 0.0;
+    }
+
+    const HighsSolution& solution = highs.getSolution();
+
+    if (col_idx < (int)solution.col_dual.size()) {
+        return solution.col_dual[col_idx];
+    }
+
+    return 0.0;
+}
+
 int HighsSolver::simplex() {
     highs.setOptionValue("simplex_strategy",
         (phase_ == SOLVER_PHASE_NONGROWTH) ? kSimplexStrategyPrimal : kSimplexStrategyDual);

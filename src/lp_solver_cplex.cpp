@@ -193,6 +193,14 @@ double CPLEXSolver::get_col_prim(int col_idx) {
     return x;
 }
 
+double CPLEXSolver::get_col_dual(int col_idx) {
+    double dj;
+    if (CPXgetdj(env, lp, &dj, col_idx, col_idx)) {
+        return 0.0;
+    }
+    return dj;
+}
+
 int CPLEXSolver::simplex() {
     CPXsetintparam(env, CPX_PARAM_LPMETHOD,
                    (phase_ == SOLVER_PHASE_NONGROWTH) ? CPX_ALG_PRIMAL : CPX_ALG_DUAL);

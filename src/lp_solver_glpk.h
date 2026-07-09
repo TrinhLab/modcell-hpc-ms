@@ -27,6 +27,7 @@ public:
     virtual double get_col_ub(int col_idx) override;
     virtual void set_col_bnds(int col_idx, int bound_type, double lb, double ub) override;
     virtual double get_col_prim(int col_idx) override;
+    virtual double get_col_dual(int col_idx) override;
     virtual int simplex() override;
     virtual int get_status() override;
     virtual const char* get_prob_name() override;

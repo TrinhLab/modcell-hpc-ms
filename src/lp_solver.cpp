@@ -65,6 +65,10 @@ void solver_init(SolverType solver_type, int verbose, const char *params_dir, in
     }
 }
 
+SolverType solver_get_type() {
+    return g_solver_type;
+}
+
 
 /* Factory function to create appropriate solver implementation */
 static LPSolverImpl* create_solver_impl(SolverType solver_type) {
@@ -225,6 +229,11 @@ void solver_set_col_bnds(LPSolver *solver, int col_idx, int bound_type, double l
 double solver_get_col_prim(LPSolver *solver, int col_idx) {
     if (!solver || !solver->impl) return 0.0;
     return solver->impl->get_col_prim(col_idx);
+}
+
+double solver_get_col_dual(LPSolver *solver, int col_idx) {
+    if (!solver || !solver->impl) return 0.0;
+    return solver->impl->get_col_dual(col_idx);
 }
 
 int solver_simplex(LPSolver *solver) {

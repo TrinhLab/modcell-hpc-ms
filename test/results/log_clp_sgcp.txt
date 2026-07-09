@@ -1,10 +1,10 @@
 Using Clp solver
-Modcell version: 5957075582a7f417d8f000f18c40fca26d4c34a1
+Modcell version: a600d56f0aefd0f241f87f6e7893452aa8efe4ad
 Comm size: 1.
 OpenMP threads: 8
 Requesting Clp solver
 (PE=0) Initial population not specified (initialize at random)
-PE: 0	 Generation limit reached 	 Time:0.0s
+PE: 0	 Generation limit reached 	 Time:0.4s
 Barrier reached, writting populations...
 Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_clp_sgcp.pop
 Barrier reached, all processes exiting...

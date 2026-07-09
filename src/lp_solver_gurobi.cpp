@@ -181,6 +181,15 @@ double GurobiSolver::get_col_prim(int col_idx) {
     }
 }
 
+double GurobiSolver::get_col_dual(int col_idx) {
+    try {
+        return model->getVar(col_idx).get(GRB_DoubleAttr_RC);
+    } catch (GRBException &e) {
+        fprintf(stderr, "Gurobi error getting col dual: %s\n", e.getMessage().c_str());
+        return 0.0;
+    }
+}
+
 int GurobiSolver::simplex() {
     try {
         model->update();

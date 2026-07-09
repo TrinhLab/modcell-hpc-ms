@@ -25,9 +25,28 @@ void crossover(MCproblem *mcp, Individual *parent1, Individual *parent2, Individ
 void mutation(MCproblem *mcp, Individual *indv);
 void enforce_module_constraints(MCproblem *mcp, Individual *indv);
 void calculate_objectives(MCproblem *mcp, Individual *indv);
-void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bound);
+void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bound,
+                       double *out_growth_flux, double *out_nongrowth_flux,
+                       double *out_growth_dual);
+
+static long g_lp_solve_count = 0;
+
+long get_lp_solve_count() { return g_lp_solve_count; }
+void reset_lp_solve_count() { g_lp_solve_count = 0; }
+
+static void capture_candidate_flux_dual(MCproblem *mcp, LPproblem *lp,
+                                        double *out_flux, double *out_dual) {
+    if (!out_flux && !out_dual) return;
+    for (int j = 0; j < static_cast<int>(mcp->n_vars); j++) {
+        int col = lp->cand_col_idx[j];
+        if (col == NOT_CANDIDATE) continue;
+        if (out_flux) out_flux[j] = solver_get_col_prim(lp->solver, col);
+        if (out_dual) out_dual[j] = solver_get_col_dual(lp->solver, col);
+    }
+}
 
 static bool solve_lp_optimal(LPSolver *solver) {
+    g_lp_solve_count++;
     if (solver_simplex(solver) == 0 && solver_get_status(solver) == SOLVER_OPTIMAL)
         return true;
     solver_reset_basis(solver);
@@ -348,7 +367,9 @@ calculate_objectives(MCproblem *mcp, Individual *indv)
  * change_bound[j] is 1 if reaction j's bounds should be zeroed for this individual
  * (i.e., deleted in the chassis and not re-inserted as a module for network k).
  * The array is pre-allocated by the caller to avoid a malloc per evaluation. */
-void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bound) {
+void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bound,
+                         double *out_growth_flux, double *out_nongrowth_flux,
+                         double *out_growth_dual) {
 
     LPproblem *lp;
     int j;
@@ -386,6 +407,8 @@ void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bo
         else
             rpg = 0;
 
+        capture_candidate_flux_dual(mcp, lp, out_growth_flux, out_growth_dual);
+
         if (rpg <= 0.000001) {
             indv->objectives[k] = 0.0;
             restore_deleted_bounds(mcp, lp, change_bound);
@@ -405,6 +428,8 @@ void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bo
         else
             rpng = 0;
 
+        capture_candidate_flux_dual(mcp, lp, out_nongrowth_flux, nullptr);
+
         solver_set_col_bnds(lp->solver, lp->bio_col_idx, orig_bio_col_type, orig_bio_lb, orig_bio_ub);
         solver_restore_objective(lp->solver);
         solver_set_phase(lp->solver, SOLVER_PHASE_GROWTH);
@@ -414,9 +439,10 @@ void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bo
     } else {
         /* wGCP: normalized product flux in growth phase */
         solver_set_phase(lp->solver, SOLVER_PHASE_GROWTH);
-        if (solve_lp_optimal(lp->solver))
+        if (solve_lp_optimal(lp->solver)) {
             indv->objectives[k] = solver_get_col_prim(lp->solver, lp->prod_col_idx) / lp->max_prod_growth;
-        else
+            capture_candidate_flux_dual(mcp, lp, out_growth_flux, out_growth_dual);
+        } else
             indv->objectives[k] = 0;
     }
 

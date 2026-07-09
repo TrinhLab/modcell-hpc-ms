@@ -228,6 +228,27 @@ double SCIPSolver::get_col_prim(int col_idx) {
     return 0.0;
 }
 
+double SCIPSolver::get_col_dual(int col_idx) {
+    SCIP_VAR **vars = SCIPgetVars(scip);
+    int nvars = SCIPgetNVars(scip);
+
+    if (col_idx < 0 || col_idx >= nvars) return 0.0;
+
+    SCIP_VAR *var = vars[col_idx];
+    SCIP_STAGE stage = SCIPgetStage(scip);
+
+    if (stage != SCIP_STAGE_SOLVED &&
+        !(stage == SCIP_STAGE_SOLVING && !force_fresh_solve_))
+        return 0.0;
+
+    if (SCIPgetLPSolstat(scip) == SCIP_LPSOLSTAT_OPTIMAL) {
+        SCIP_Real redcost = SCIPgetVarRedcost(scip, var);
+        if (redcost != SCIP_INVALID) return (double)redcost;
+    }
+
+    return 0.0;
+}
+
 int SCIPSolver::simplex() {
     /* If forcing fresh solve, ensure no warm-start by freeing any existing solution state */
     if (force_fresh_solve_) {
