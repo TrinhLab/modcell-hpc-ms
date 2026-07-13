@@ -1,5 +1,5 @@
 Using GLPK solver
-Modcell version: a600d56f0aefd0f241f87f6e7893452aa8efe4ad
+Modcell version: 11bb59af01d2ff51fa5ebed19c84d6de76720dfd
 Comm size: 1.
 OpenMP threads: 8
 Using GLPK solver (default)
@@ -85,21 +85,21 @@ Constructing initial basis...
 Size of triangular part is 44
 (PE=0) Reading initial population (path: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_glpk_wgcp.pop)...done
 Performing module minimization. MOEA will NOT run.
-Individual:0	Original-modules:10	New-modules:3
-Individual:1	Original-modules:10	New-modules:1
+Individual:0	Original-modules:9	New-modules:1
+Individual:1	Original-modules:10	New-modules:2
 Individual:2	Original-modules:10	New-modules:0
-Individual:3	Original-modules:7	New-modules:0
-Individual:4	Original-modules:10	New-modules:2
-Individual:5	Original-modules:10	New-modules:5
-Individual:6	Original-modules:10	New-modules:0
-Individual:7	Original-modules:10	New-modules:2
-Individual:8	Original-modules:10	New-modules:1
-Individual:9	Original-modules:10	New-modules:0
-LP solves (module minimizer): 187
+Individual:3	Original-modules:10	New-modules:1
+Individual:4	Original-modules:10	New-modules:0
+Individual:5	Original-modules:10	New-modules:2
+Individual:6	Original-modules:10	New-modules:5
+Individual:7	Original-modules:10	New-modules:1
+Individual:8	Original-modules:7	New-modules:0
+Individual:9	Original-modules:5	New-modules:0
+LP solves (module minimizer): 181
 Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_mod_glpk.pop
 Barrier reached, all processes exiting...
 Designs that meet alpha=2:	 9/10
-Unique solutions:		 7/9
-Non-dominated solutions:	 7/7
+Unique solutions:		 8/9
+Non-dominated solutions:	 6/8
 Verifying Module Minimization: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_glpk_wgcp.pop -> /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_mod_glpk.pop
   SUCCESS: Module minimization constraints satisfied for 10 individuals.

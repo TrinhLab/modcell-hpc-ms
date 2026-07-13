@@ -35,10 +35,11 @@ CPLEXSolver::CPLEXSolver() : cold_start_next_(false), cached_sense_(CPX_MIN), ph
                     "Warning: failed to load CPLEX params from %s; "
                     "using built-in defaults.\n",
                     pf);
-            cplex_apply_builtin_defaults(env);
         }
     }
 
+    /* Re-assert after param file: CPXreadcopyparam resets unspecified params to factory defaults */
+    cplex_apply_builtin_defaults(env);
     cplex_enforce_mpi_safety(env);
     
     lp = CPXcreateprob(env, &status, "modcell");

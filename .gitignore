@@ -15,3 +15,14 @@ notes
 .ipynb_checkpoints/
 .vscode/
 documentations/
+benchmark/run_files/del_min/
+benchmark/run_files/module_min/
+benchmark/run_scripts/del_min/
+benchmark/run_scripts/module_min/
+benchmarl/results_del_min/
+benchmarl/results_module_min/
+benchmark/generate_min_run_files.py
+benchmark/del_mod_min_analysis_gem148.ipynb
+benchmark/del_mod_min_analysis_gem148.py
+benchmark/figures/gem_148/del_min_time_per_individual.png
+benchmark/figures/gem_148/module_min_time_per_individual.png

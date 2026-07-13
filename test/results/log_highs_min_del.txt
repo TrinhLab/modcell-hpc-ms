@@ -1,5 +1,5 @@
 Using HiGHS solver
-Modcell version: a600d56f0aefd0f241f87f6e7893452aa8efe4ad
+Modcell version: 11bb59af01d2ff51fa5ebed19c84d6de76720dfd
 Comm size: 1.
 OpenMP threads: 8
 Requesting HiGHS solver
@@ -15,7 +15,7 @@ Individual:6	Original-deletions:2	New-deletions:0
 Individual:7	Original-deletions:2	New-deletions:0
 Individual:8	Original-deletions:2	New-deletions:0
 Individual:9	Original-deletions:2	New-deletions:0
-LP solves (deletion minimizer): 265
+LP solves (deletion minimizer): 281
 Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_del_highs.pop
 Barrier reached, all processes exiting...
 Unique solutions:		 3/4

@@ -1,5 +1,5 @@
 Using Clp solver
-Modcell version: a600d56f0aefd0f241f87f6e7893452aa8efe4ad
+Modcell version: 11bb59af01d2ff51fa5ebed19c84d6de76720dfd
 Comm size: 1.
 OpenMP threads: 8
 Requesting Clp solver
@@ -26,7 +26,7 @@ Individual:8	Fast deletion verify mismatches: 0
 Original-deletions:2	New-deletions:0
 Individual:9	Fast deletion verify mismatches: 0
 Original-deletions:2	New-deletions:0
-LP solves (deletion minimizer): 130
+LP solves (deletion minimizer): 133
 Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_del_fast_verify_clp.pop
 Barrier reached, all processes exiting...
 Unique solutions:		 4/6

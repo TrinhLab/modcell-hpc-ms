@@ -82,13 +82,18 @@ minimize_deletions_indv(MCproblem *mcp, Individual *indv, Individual *tindv, int
     const bool use_fast = fast_deletions && priority_k >= 0
                           && solver_get_type() != SOLVER_SCIP;
 
+    bool duals_dirty = true;
+
     for (j=0; j < static_cast<int>(mcp->n_vars); j++) {
         if (indv->deletions[j] != DELETED_RXN)
             continue;
 
         if (use_fast) {
-            calculate_objective(mcp, tindv, priority_k, change_bound.get(),
-                                nullptr, nullptr, growth_dual.get());
+            if (duals_dirty) {
+                calculate_objective(mcp, tindv, priority_k, change_bound.get(),
+                                    nullptr, nullptr, growth_dual.get());
+                duals_dirty = false;
+            }
 
             if (std::fabs(growth_dual[j]) > DUAL_TOL) {
                 /* Binding deletion constraint: keep deleted */
@@ -106,8 +111,11 @@ minimize_deletions_indv(MCproblem *mcp, Individual *indv, Individual *tindv, int
                         printf("MISMATCH: reaction=%s network=%d\n",
                                mcp->individual2id[j].c_str(), priority_k);
                 }
+                if (full_restore)
+                    duals_dirty = true;
             } else {
                 tindv->deletions[j] = !DELETED_RXN;
+                duals_dirty = true;
             }
         } else {
             test_restore_deletion(mcp, tindv, j, priority_k,

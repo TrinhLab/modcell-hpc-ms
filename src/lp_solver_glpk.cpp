@@ -102,8 +102,8 @@ int GLPKSolver::simplex() {
     glp_smcp param;
     glp_init_smcp(&param);
     param.msg_lev = GLP_MSG_OFF;
-    param.tm_lim = 1000000000;  /* ~11.5 days per-LP (effectively unlimited) */
-    param.meth = (phase_ == SOLVER_PHASE_NONGROWTH) ? GLP_PRIMAL : GLP_DUALP;
+    param.tm_lim = 10000;  /* Match legacy modcell LP_TIME_LIMIT_MILISEC */
+    param.meth = GLP_PRIMAL;  /* Legacy modcell default; warm-starts better on metabolic LPs */
 
     int ret = glp_simplex(prob, &param);
     

@@ -1,10 +1,10 @@
 Using HiGHS solver
-Modcell version: a600d56f0aefd0f241f87f6e7893452aa8efe4ad
+Modcell version: 11bb59af01d2ff51fa5ebed19c84d6de76720dfd
 Comm size: 1.
 OpenMP threads: 8
 Requesting HiGHS solver
 (PE=0) Initial population not specified (initialize at random)
-PE: 0	 Generation limit reached 	 Time:0.1s
+PE: 0	 Generation limit reached 	 Time:0.0s
 Barrier reached, writting populations...
 Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_highs_wgcp.pop
 Barrier reached, all processes exiting...
