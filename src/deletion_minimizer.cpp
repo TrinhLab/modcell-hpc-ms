@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <memory>
+#include <vector>
 #include "modcell.h"
 #include "lp_solver_interface.h"
 
@@ -22,13 +23,26 @@ minimize_deletions(MCproblem *mcp, Population *parent_population, int priority_k
     Population *test_population = new Population();
     allocate_population(mcp, test_population, mcp->population_size);
 
-    for (int i=0; i < static_cast<int>(mcp->population_size); i++) {
-        calculate_objectives(mcp, &(parent_population->indv[i])); /* Determine objectives for individual, since these are not parsed from .pop file */
+    std::vector<int> owned = assigned_indices(static_cast<int>(mcp->population_size),
+                                              mpi_pe, mpi_comm_size);
+
+    /* Parallel over individuals: each thread processes a separate indv[i].
+     * minimize_deletions_indv state (duals_dirty, mismatch_count, etc.) lives
+     * on the stack and is naturally thread-private.
+     * calculate_objectives contains an inner OMP region; nested parallelism is
+     * off by default (OMP_NESTED=false), so that inner region runs serially
+     * inside each thread, which is safe and avoids oversubscription. */
+    const int n_owned = static_cast<int>(owned.size());
+    for (int ii = 0; ii < n_owned; ii++) {
+        int i = owned[ii];
+        calculate_objectives(mcp, &(parent_population->indv[i]));
         copy_individual(&(parent_population->indv[i]), &(test_population->indv[i]));
-        if (mcp->verbose) printf("Individual:%d\t",i);
+        if (mcp->verbose) printf("PE:%d Individual:%d\t", mpi_pe, i);
         minimize_deletions_indv(mcp, &(parent_population->indv[i]), &(test_population->indv[i]),
                                 priority_k, fast_deletions, verify_fast_deletions);
     }
+
+    gather_minimized_population(mcp, parent_population, owned);
 
     free_population(mcp, test_population);
     delete test_population;
@@ -47,13 +61,25 @@ static bool test_restore_deletion(MCproblem *mcp, Individual *tindv, int j, int 
         }
         return true;
     }
+    bool keep_deleted = false;
+#pragma omp parallel if(static_cast<int>(mcp->n_models) > 1)
+    {
+        std::unique_ptr<int[]> thread_change_bound(new int[mcp->n_vars]);
+#pragma omp for schedule(dynamic)
+        for (int k=0; k < static_cast<int>(mcp->n_models); k++) {
+            if (keep_deleted) continue;
 
-    for (int k=0; k < static_cast<int>(mcp->n_models); k++) {
-        calculate_objective(mcp, tindv, k, change_bound);
-        if (tindv->objectives[k] + OBJ_TOL < orig_objectives[k]) {
-            tindv->deletions[j] = DELETED_RXN;
-            return false;
+            calculate_objective(mcp, tindv, k, thread_change_bound.get());
+            if (tindv->objectives[k] + OBJ_TOL < orig_objectives[k]) {
+#pragma omp atomic write
+                keep_deleted = true;
+            }
         }
+    }
+
+    if (keep_deleted) {
+        tindv->deletions[j] = DELETED_RXN;
+        return false;
     }
     return true;
 }

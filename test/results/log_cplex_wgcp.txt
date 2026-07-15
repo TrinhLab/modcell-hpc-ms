@@ -1,5 +1,5 @@
 Using CPLEX solver
-Modcell version: 11bb59af01d2ff51fa5ebed19c84d6de76720dfd
+Modcell version: 9c1259acc6958c0e3adf79b11cc04824c330f969
 Comm size: 1.
 OpenMP threads: 8
 Requesting CPLEX solver

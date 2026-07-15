@@ -1,32 +1,32 @@
 Using Gurobi solver
-Modcell version: 11bb59af01d2ff51fa5ebed19c84d6de76720dfd
+Modcell version: 9c1259acc6958c0e3adf79b11cc04824c330f969
 Comm size: 1.
 OpenMP threads: 8
 Requesting Gurobi solver
 (PE=0) Reading initial population (path: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_gurobi_wgcp.pop)...done
 Performing deletion minimization. MOEA will NOT run.
 Deletion priority network: ETH -> ETH (index 0)
-Individual:0	Fast deletion verify mismatches: 0
+PE:0 Individual:0	Fast deletion verify mismatches: 0
 Original-deletions:2	New-deletions:2
-Individual:1	Fast deletion verify mismatches: 0
+PE:0 Individual:1	Fast deletion verify mismatches: 0
 Original-deletions:2	New-deletions:1
-Individual:2	Fast deletion verify mismatches: 0
+PE:0 Individual:2	Fast deletion verify mismatches: 0
 Original-deletions:2	New-deletions:1
-Individual:3	Fast deletion verify mismatches: 0
+PE:0 Individual:3	Fast deletion verify mismatches: 0
 Original-deletions:2	New-deletions:0
-Individual:4	Fast deletion verify mismatches: 0
+PE:0 Individual:4	Fast deletion verify mismatches: 0
 Original-deletions:2	New-deletions:1
-Individual:5	Fast deletion verify mismatches: 0
+PE:0 Individual:5	Fast deletion verify mismatches: 0
 Original-deletions:2	New-deletions:1
-Individual:6	Fast deletion verify mismatches: 0
+PE:0 Individual:6	Fast deletion verify mismatches: 0
 Original-deletions:2	New-deletions:1
-Individual:7	Fast deletion verify mismatches: 0
+PE:0 Individual:7	Fast deletion verify mismatches: 0
 Original-deletions:2	New-deletions:1
-Individual:8	Fast deletion verify mismatches: 0
+PE:0 Individual:8	Fast deletion verify mismatches: 0
 Original-deletions:2	New-deletions:0
-Individual:9	Fast deletion verify mismatches: 0
+PE:0 Individual:9	Fast deletion verify mismatches: 0
 Original-deletions:2	New-deletions:0
-LP solves (deletion minimizer): 168
+LP solves (deletion minimizer): 198
 Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_del_fast_verify_gurobi.pop
 Barrier reached, all processes exiting...
 Unique solutions:		 5/7

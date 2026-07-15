@@ -145,7 +145,7 @@ run_moea(MCproblem *mcp, Population *parent_population)
 
 
 /* Calculate packed buffer size for one Individual */
-static size_t migration_buffer_size(MCproblem *mcp)
+size_t migration_buffer_size(MCproblem *mcp)
 {
     size_t size = mcp->n_vars;                           /* deletions - 1 byte per bool */
     if (mcp->use_modules)
@@ -157,7 +157,7 @@ static size_t migration_buffer_size(MCproblem *mcp)
 }
 
 /* Helper to pack vector<bool> into byte buffer */
-static void pack_bool_vector(const std::vector<bool> &vec, unsigned char *dest, size_t n)
+void pack_bool_vector(const std::vector<bool> &vec, unsigned char *dest, size_t n)
 {
     for (size_t i = 0; i < n; i++) {
         dest[i] = vec[i] ? 1 : 0;
@@ -165,7 +165,7 @@ static void pack_bool_vector(const std::vector<bool> &vec, unsigned char *dest, 
 }
 
 /* Helper to unpack byte buffer into vector<bool> */
-static void unpack_bool_vector(std::vector<bool> &vec, const unsigned char *src, size_t n)
+void unpack_bool_vector(std::vector<bool> &vec, const unsigned char *src, size_t n)
 {
     for (size_t i = 0; i < n; i++) {
         vec[i] = (src[i] != 0);
@@ -173,7 +173,7 @@ static void unpack_bool_vector(std::vector<bool> &vec, const unsigned char *src,
 }
 
 /* Serialize Individual into packed buffer */
-static void serialize_individual(MCproblem *mcp, Individual *indv, std::vector<unsigned char> &buf)
+void serialize_individual(MCproblem *mcp, Individual *indv, std::vector<unsigned char> &buf)
 {
     size_t offset = 0;
     /* deletions - pack bool vector byte by byte */
@@ -195,7 +195,7 @@ static void serialize_individual(MCproblem *mcp, Individual *indv, std::vector<u
 }
 
 /* Deserialize packed buffer into Individual */
-static void deserialize_individual(MCproblem *mcp, Individual *indv, const std::vector<unsigned char> &buf)
+void deserialize_individual(MCproblem *mcp, Individual *indv, const std::vector<unsigned char> &buf)
 {
     size_t offset = 0;
     /* deletions - unpack byte by byte into bool vector */

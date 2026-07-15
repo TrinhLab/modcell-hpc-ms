@@ -46,6 +46,7 @@ static void capture_candidate_flux_dual(MCproblem *mcp, LPproblem *lp,
 }
 
 static bool solve_lp_optimal(LPSolver *solver) {
+#pragma omp atomic
     g_lp_solve_count++;
     if (solver_simplex(solver) == 0 && solver_get_status(solver) == SOLVER_OPTIMAL)
         return true;

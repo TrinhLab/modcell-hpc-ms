@@ -1,21 +1,21 @@
 Using MOSEK solver
-Modcell version: 11bb59af01d2ff51fa5ebed19c84d6de76720dfd
+Modcell version: 9c1259acc6958c0e3adf79b11cc04824c330f969
 Comm size: 1.
 OpenMP threads: 8
 Requesting MOSEK solver
 (PE=0) Reading initial population (path: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/out_mosek_wgcp.pop)...done
 Performing module minimization. MOEA will NOT run.
-Individual:0	Original-modules:10	New-modules:0
-Individual:1	Original-modules:10	New-modules:0
-Individual:2	Original-modules:10	New-modules:0
-Individual:3	Original-modules:10	New-modules:0
-Individual:4	Original-modules:10	New-modules:5
-Individual:5	Original-modules:10	New-modules:2
-Individual:6	Original-modules:10	New-modules:2
-Individual:7	Original-modules:10	New-modules:1
-Individual:8	Original-modules:10	New-modules:0
-Individual:9	Original-modules:10	New-modules:0
-LP solves (module minimizer): 200
+PE:0 Individual:0	Original-modules:10	New-modules:0
+PE:0 Individual:1	Original-modules:10	New-modules:0
+PE:0 Individual:2	Original-modules:10	New-modules:0
+PE:0 Individual:3	Original-modules:10	New-modules:0
+PE:0 Individual:4	Original-modules:10	New-modules:5
+PE:0 Individual:5	Original-modules:10	New-modules:2
+PE:0 Individual:6	Original-modules:10	New-modules:2
+PE:0 Individual:7	Original-modules:10	New-modules:1
+PE:0 Individual:8	Original-modules:10	New-modules:0
+PE:0 Individual:9	Original-modules:10	New-modules:0
+LP solves (module minimizer): 196
 Output population written to: /lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/test/results/min_mod_mosek.pop
 Barrier reached, all processes exiting...
 Unique solutions:		 5/10

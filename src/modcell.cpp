@@ -731,21 +731,18 @@ main (int argc, char **argv)
     /* Run */
     if (arguments.minimize_modules)  {
         printf("Performing module minimization. MOEA will NOT run.\n");
-            if (mpi_comm_size > 1) {
-                fprintf (stderr, "error: Module minimization does not run in parallel so invoke without MPI.\n");
-                exit(-1);
-            }
         reset_lp_solve_count();
         minimize_mr(&mcp, initial_population);
-        if (mcp.verbose)
-            printf("LP solves (module minimizer): %ld\n", get_lp_solve_count());
+        if (mcp.verbose) {
+            long local_count = get_lp_solve_count();
+            long total_count = 0;
+            MPI_Reduce(&local_count, &total_count, 1, MPI_LONG, MPI_SUM, 0, MPI_COMM_WORLD);
+            if (mpi_pe == 0)
+                printf("LP solves (module minimizer): %ld\n", total_count);
+        }
     }
     else if (arguments.minimize_deletions)  {
         printf("Performing deletion minimization. MOEA will NOT run.\n");
-            if (mpi_comm_size > 1) {
-                fprintf (stderr, "error: Deletion minimization does not run in parallel so invoke without MPI.\n");
-                exit(-1);
-            }
         int priority_k = -1;
         if (strlen(arguments.deletion_priority) > 0) {
             /* Map og_model_id -> new_model_id (MPS name) using modelidmap.csv */
@@ -769,19 +766,28 @@ main (int argc, char **argv)
         reset_lp_solve_count();
         minimize_deletions(&mcp, initial_population, priority_k,
                            arguments.fast_deletions, arguments.verify_fast_deletions);
-        if (mcp.verbose)
-            printf("LP solves (deletion minimizer): %ld\n", get_lp_solve_count());
+        if (mcp.verbose) {
+            long local_count = get_lp_solve_count();
+            long total_count = 0;
+            MPI_Reduce(&local_count, &total_count, 1, MPI_LONG, MPI_SUM, 0, MPI_COMM_WORLD);
+            if (mpi_pe == 0)
+                printf("LP solves (deletion minimizer): %ld\n", total_count);
+        }
     }
     else
         run_moea(&mcp, initial_population);
 
     /* Write ouput */
     char pop_path[256];
-    if (mpi_comm_size > 1)
+    if (arguments.minimize_modules || arguments.minimize_deletions) {
+        if (mpi_pe == 0)
+            write_population(&mcp, initial_population, arguments.args[1]);
+    } else if (mpi_comm_size > 1) {
         sprintf(pop_path, "%s_%i", arguments.args[1], mpi_pe);
-    else
-        sprintf(pop_path, "%s", arguments.args[1]);
-    write_population(&mcp, initial_population, pop_path);
+        write_population(&mcp, initial_population, pop_path);
+    } else {
+        write_population(&mcp, initial_population, arguments.args[1]);
+    }
 
     /* Wait for all processes before exiting (Avoid attempts to communicate with finished processes).*/
     MPI_Barrier(MPI_COMM_WORLD);

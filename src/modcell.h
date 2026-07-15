@@ -189,4 +189,15 @@ void minimize_mr(MCproblem *mcp, Population *parent_population);
 void minimize_deletions(MCproblem *mcp, Population *parent_population, int priority_k,
                         int fast_deletions, int verify_fast_deletions);
 
+/* moea.cpp — individual (de)serialization for MPI migration and minimizer gather */
+size_t migration_buffer_size(MCproblem *mcp);
+void pack_bool_vector(const std::vector<bool> &vec, unsigned char *dest, size_t n);
+void unpack_bool_vector(std::vector<bool> &vec, const unsigned char *src, size_t n);
+void serialize_individual(MCproblem *mcp, Individual *indv, std::vector<unsigned char> &buf);
+void deserialize_individual(MCproblem *mcp, Individual *indv, const std::vector<unsigned char> &buf);
+
+/* mpi_minimizer_gather.cpp */
+std::vector<int> assigned_indices(int population_size, int mpi_pe, int mpi_comm_size);
+void gather_minimized_population(MCproblem *mcp, Population *pop, const std::vector<int> &owned);
+
 #endif // MODCELL_H
