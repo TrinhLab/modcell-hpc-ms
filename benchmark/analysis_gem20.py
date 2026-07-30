@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.3
 #   kernelspec:
-#     display_name: Python 3
+#     display_name: gpyjp
 #     language: python
-#     name: python3
+#     name: gpy_jupyter
 # ---
 
 # %%
@@ -528,6 +528,66 @@ out_path = FIGURES_DIR / 'all_gen_vs_time.png'
 plt.savefig(out_path, dpi=300, bbox_inches='tight')
 plt.show()
 print(f"Plot saved to: {out_path}")
+plt.close()
+
+# %%
+# Grouped bar plots: population size comparison
+
+def plot_popsize_comparison(df, problem, ax, log_scale=False):
+    popsizes = [250, 500]
+    configs = get_configs_to_plot(df, problem, 250, include_custom=INCLUDE_CUSTOM)
+    if not configs:
+        ax.text(0.5, 0.5, "No data", ha='center', va='center', transform=ax.transAxes)
+        return
+
+    n_configs = len(configs)
+    positions = np.arange(n_configs)
+    width = 0.35
+
+    pop_colors = {250: PALETTE[0], 500: PALETTE[3]}
+
+    for i, popsize in enumerate(popsizes):
+        means = []
+        stds = []
+        for tool, solver, variant, label in configs:
+            data = get_config_data(df, problem, popsize, tool, solver, variant)
+            if len(data) > 0:
+                means.append(data.mean())
+                stds.append(data.std())
+            else:
+                means.append(0)
+                stds.append(0)
+
+        offset = -width/2 if i == 0 else width/2
+        ax.bar(positions + offset, means, width, yerr=stds, capsize=5,
+               color=pop_colors[popsize], label=f'{popsize}',
+               edgecolor='black', linewidth=1.2, alpha=0.8)
+
+    labels = [label for _, _, _, label in configs]
+    ax.set_ylabel('Time/generation (s)', fontweight='bold')
+    if log_scale:
+        ax.set_yscale('log')
+    ax.set_xticks(positions)
+    ax.set_xticklabels(labels, rotation=90, ha='center')
+    ax.set_title(f'{problem.upper()}', fontweight='bold')
+    ax.legend(title='Population')
+    ax.grid(False)
+    sns.despine(ax=ax, top=True, right=True)
+
+print("Generating population comparison grouped bar plots...")
+fig, axes = plt.subplots(1, 2, figsize=(10, 5), facecolor='white')
+problems = ['wgcp', 'sgcp']
+
+for col_idx, problem in enumerate(problems):
+    ax = axes[col_idx]
+    ax.set_facecolor('white')
+    plot_popsize_comparison(df, problem, ax)
+
+plt.tight_layout()
+out_path_pop = FIGURES_DIR / 'popsize_comparison.png'
+plt.savefig(out_path_pop, dpi=300, bbox_inches='tight')
+plt.show()
+print(f"Plot saved to: {out_path_pop}")
 plt.close()
 
 print(f"\nAll plots saved under: {FIGURES_DIR}")

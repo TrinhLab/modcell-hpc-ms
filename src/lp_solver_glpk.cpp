@@ -10,7 +10,22 @@ GLPKSolver::~GLPKSolver() {
 }
 
 int GLPKSolver::read_mps(const char *filename) {
-    return glp_read_mps(prob, GLP_MPS_FILE, nullptr, filename);
+    // 1. Try reading as Free MPS format first (GLP_MPS_FILE)
+    int status = glp_read_mps(prob, GLP_MPS_FILE, nullptr, filename);
+    
+    // 2. If Free MPS parsing fails (returns non-zero status code), fallback to Fixed MPS (GLP_MPS_DECK)
+    if (status != 0) {
+        // Reset the GLPK problem object to avoid leftover state from partial parsing
+        if (prob) {
+            glp_delete_prob(prob);
+        }
+        prob = glp_create_prob();
+        
+        // Retry reading with Fixed MPS format (GLP_MPS_DECK)
+        status = glp_read_mps(prob, GLP_MPS_DECK, nullptr, filename);
+    }
+    
+    return status;
 }
 
 void GLPKSolver::adv_basis() {
