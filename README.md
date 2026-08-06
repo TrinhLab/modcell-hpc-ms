@@ -22,7 +22,6 @@ This version keeps the original workflow and output formats while adding a moder
   - Gurobi
   - CPLEX
   - HiGHS
-  - SCIP
   - MOSEK
   - Coin CLP (Clp)
 - Graceful fallback to GLPK when optional solvers are not compiled/available
@@ -75,7 +74,6 @@ Optional (for additional solver support):
 - Gurobi
 - CPLEX
 - HiGHS
-- SCIP
 - MOSEK
 - Coin CLP (Clp)
 
@@ -134,7 +132,6 @@ Adjust these variables as needed:
 - `GUROBI_DIR`
 - `CPLEX_DIR`
 - `HIGHS_DIR`
-- `SCIP_DIR`
 - `MOSEK_DIR`
 - `CLP_DIR`
 
@@ -185,7 +182,6 @@ Use `-l` or `--solver`:
 - `./src/modcell3 -l gurobi /path/to/problem_dir output.pop`
 - `./src/modcell3 -l cplex /path/to/problem_dir output.pop`
 - `./src/modcell3 -l highs /path/to/problem_dir output.pop`
-- `./src/modcell3 -l scip /path/to/problem_dir output.pop`
 - `./src/modcell3 -l mosek /path/to/problem_dir output.pop`
 - `./src/modcell3 -l clp /path/to/problem_dir output.pop`
 

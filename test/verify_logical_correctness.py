@@ -181,10 +181,21 @@ def verify_minimize_deletions(input_pop, output_pop, priority_model=None):
                 print(f"  ERROR: Individual {idx} has new deletion '{d}' not present in input")
                 return False
 
-        # Module assignments must be identical
-        if in_ind['modules'] != out_ind['modules']:
-            print(f"  ERROR: Individual {idx} module assignments changed during deletion minimization")
-            return False
+        # Module assignments must be a subset of input; cleared modules must still be deleted
+        for model in in_ind['modules']:
+            in_rxns = in_ind['modules'][model]
+            out_rxns = out_ind['modules'].get(model, [])
+            if len(out_rxns) > len(in_rxns):
+                print(f"  ERROR: Individual {idx} model {model} module reaction count increased: {len(in_rxns)} -> {len(out_rxns)}")
+                return False
+
+            for rxn in out_rxns:
+                if rxn not in in_rxns:
+                    print(f"  ERROR: Individual {idx} model {model} has new module reaction '{rxn}' not present in input")
+                    return False
+                if rxn not in out_dels:
+                    print(f"  ERROR: Individual {idx} model {model} module reaction '{rxn}' is not deleted in output")
+                    return False
 
         # Objectives must be preserved (within numerical tolerance of 1e-5)
         if priority_model:

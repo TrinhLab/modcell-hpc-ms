@@ -84,7 +84,7 @@ static struct argp_option options[] = {
   {"objective_type",            'd', "STRING",    0, "Design objective. Current options are \"wgcp\", \"sGCP\" " },
   {"alpha",                     'a', "INT",       0, "Max. number of deletions" },
   {"beta",                      'b', "INT",       0, "Max. number of module reactions" },
-  {"solver",                    'l', "STRING",    0, "LP solver: 'glpk' (default), 'gurobi', 'cplex', 'highs', 'scip', 'mosek', or 'clp'" },
+  {"solver",                    'l', "STRING",    0, "LP solver: 'glpk' (default), 'gurobi', 'cplex', 'highs', 'mosek', or 'clp'" },
   {"solver-params-dir",         OPT_SOLVER_PARAMS_DIR, "DIR", 0, "Directory with solver-specific parameter files (gurobi.prm, cplex.prm, etc.). GLPK ignores this. If omitted or file missing, built-in defaults are used." },
   {"seed",                      'r', "INT",       0, "RNG seed. Note that actual seed will be seed + PE_number" },
   {"population_size",           's', "INT",       0, "Number of individuals" },
@@ -465,7 +465,8 @@ write_population(MCproblem *mcp, Population *pop, char *out_population_path)
 
         fprintf(f, "#OBJECTIVES\n");
         for (k=0; k < static_cast<int>(mcp->n_models); k++)
-            fprintf(f, "%s,%lf\n", mcp->model_names[k].c_str(), indv->objectives[k]);
+            fprintf(f, "%s,%lf\n", mcp->model_names[k].c_str(),
+                    normalize_objective(indv->objectives[k]));
     }
 
     fprintf(f, "#ENDFILE\n");
@@ -684,9 +685,6 @@ main (int argc, char **argv)
     } else if (strcmp(arguments.solver, "highs") == 0) {
         solver_type = SOLVER_HIGHS;
         if (mpi_pe == 0 && arguments.verbose) printf("Requesting HiGHS solver\n");
-    } else if (strcmp(arguments.solver, "scip") == 0) {
-        solver_type = SOLVER_SCIP;
-        if (mpi_pe == 0 && arguments.verbose) printf("Requesting SCIP solver\n");
     } else if (strcmp(arguments.solver, "mosek") == 0) {
         solver_type = SOLVER_MOSEK;
         if (mpi_pe == 0 && arguments.verbose) printf("Requesting MOSEK solver\n");

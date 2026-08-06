@@ -31,8 +31,9 @@ warnings.filterwarnings('ignore', category=RuntimeWarning)
 # %matplotlib inline
 
 # %%
-RESULTS_DIR = Path('/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/benchmark/results_gem_148')
-FIGURES_DIR = Path('/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/benchmark/figures/gem_148')
+BENCHMARK_DIR = Path('/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/benchmark')
+RESULTS_DIR = BENCHMARK_DIR / 'results_gem_148'
+FIGURES_DIR = BENCHMARK_DIR / 'figures/gem_148'
 FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 
 PROBLEM_LABEL = 'ecoli-gem-148'
@@ -272,6 +273,19 @@ for problem in ['wgcp', 'sgcp']:
         label = f"{row['tool']}/{row['solver']}/{row['variant']}"
         speedup = f"  speedup={row['speedup']:.2f}x" if pd.notna(row['speedup']) else ""
         print(f"  {label:<35} {row['spg_mean']:.2f} ± {row['spg_std']:.2f} s/gen (n={int(row['n'])} replicates){speedup}")
+
+# Save summary and replicate-level results to CSV
+summary_out = summary.copy()
+summary_out.insert(0, 'problem_set', PROBLEM_LABEL)
+summary_csv = BENCHMARK_DIR / f'summary_{PROBLEM_LABEL}.csv'
+summary_out.to_csv(summary_csv, index=False)
+print(f"\nSaved summary statistics to {summary_csv}")
+
+rep_out = rep_df.copy()
+rep_out.insert(0, 'problem_set', PROBLEM_LABEL)
+rep_csv = BENCHMARK_DIR / f'replicates_{PROBLEM_LABEL}.csv'
+rep_out.to_csv(rep_csv, index=False)
+print(f"Saved replicate-level results to {rep_csv}")
 
 
 # %%

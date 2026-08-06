@@ -26,7 +26,6 @@ Tuned for Modcell's warm-started LP reoptimization (dual simplex, MPI-safe):
 | Gurobi | `gurobi.prm` |
 | CPLEX | `cplex.prm` |
 | HiGHS | `highs.options` |
-| SCIP | `scip.set` |
 | MOSEK | `mosek.par` |
 
 These match the built-in C++ defaults when no `--solver-params-dir` is passed.

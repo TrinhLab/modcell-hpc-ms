@@ -14,6 +14,7 @@ bin/
 notes
 .ipynb_checkpoints/
 .vscode/
+.tmp/
 documentations/
 benchmark/run_files/del_min/
 benchmark/run_files/module_min/
@@ -26,3 +27,4 @@ benchmark/del_mod_min_analysis_gem148.ipynb
 benchmark/del_mod_min_analysis_gem148.py
 benchmark/figures/gem_148/del_min_time_per_individual.png
 benchmark/figures/gem_148/module_min_time_per_individual.png
+benchmark/run_scripts/post_process/

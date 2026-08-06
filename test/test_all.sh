@@ -2,7 +2,7 @@
 # ==============================================================================
 # Modcell-HPC3 Comprehensive Test Suite
 # ==============================================================================
-# Tests all 7 LP solvers (GLPK, Gurobi, CPLEX, HiGHS, SCIP, MOSEK, Coin CLP)
+# Tests all 6 LP solvers (GLPK, Gurobi, CPLEX, HiGHS, MOSEK, Coin CLP)
 # across:
 #   1. wGCP (weighted Growth-Coupled Production) MOEA optimization
 #   2. sGCP (sequential Growth-Coupled Production) MOEA optimization
@@ -60,7 +60,7 @@ BETA=1
 SEED=0
 
 # Solvers to test
-SOLVERS=("glpk" "gurobi" "cplex" "highs" "scip" "mosek" "clp")
+SOLVERS=("glpk" "gurobi" "cplex" "highs" "mosek" "clp")
 
 # Track results
 declare -A RESULTS_WGCP

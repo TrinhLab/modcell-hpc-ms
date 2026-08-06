@@ -1,4 +1,0 @@
-# Vendor-minimal profile: SCIP defaults with time limit
-
-display/verblevel = 0
-limits/time = 1e20

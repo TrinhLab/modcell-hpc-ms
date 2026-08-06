@@ -24,7 +24,7 @@ To solve this, this test suite uses a **logical and mathematical constraint veri
 6. **Deletion Minimization Correctness**:
    - For each individual, the number of deletions is less than or equal to the input individual's deletion count.
    - Output deletions are a strict subset of input deletions.
-   - Module assignments are completely unchanged.
+   - Output module reactions are a strict subset of input module reactions; every remaining module reaction must also appear in the output deletion list.
    - Objective values are preserved (greater than or equal to input objectives within a numerical tolerance of 1e-5).
    - For priority-based deletion minimization, only the prioritized model's objective is strictly preserved, allowing other objectives to decrease as intended.
 
@@ -32,18 +32,17 @@ This approach is **100% solver-independent**, extremely fast, and mathematically
 
 ## Test Suite Structure
 
-- `test_all.sh`: The main test runner script. It loops through all 7 solvers and runs the 5 test types for each.
+- `test_all.sh`: The main test runner script. It loops through all 6 solvers and runs the 5 test types for each.
 - `verify_logical_correctness.py`: A Python script that parses `.pop` files and verifies the logical/mathematical constraints for MOEA, module minimization, and deletion minimization.
 - `results/`: Directory where test logs, `.pop`, and `.csv` outputs are written.
 
 ## Supported Solvers
 
-The test suite automatically tests all 7 solvers:
+The test suite automatically tests all 6 solvers:
 - **GLPK** (`glpk`)
 - **Gurobi** (`gurobi`)
 - **CPLEX** (`cplex`)
 - **HiGHS** (`highs`)
-- **SCIP** (`scip`)
 - **MOSEK** (`mosek`)
 - **Coin CLP** (`clp`)
 

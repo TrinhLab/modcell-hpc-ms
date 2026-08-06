@@ -51,7 +51,7 @@ if length(og_model_ids) ~= length(unique(new_model_ids))
 end
 
 % Save mapping for reference
-writetable(table(og_model_ids, new_model_ids, 'VariableNames', {'Original_Model_ID', 'Sanitized_Model_ID'}), ...
+writetable(table(og_model_ids, new_model_ids, 'VariableNames', {'all_ids', 'new_ids'}), ...
     fullfile(output_dir, 'modelidmap.csv'));
 pn.prod_id = new_model_ids;
 
@@ -83,7 +83,7 @@ for i = 1:length(pn.prod_id)
 end
 
 % Save reaction mapping for reference
-writetable(table(all_ids(:), new_ids(:), 'VariableNames', {'Original_Rxn_ID', 'Sanitized_Rxn_ID'}), ...
+writetable(table(all_ids(:), new_ids(:), 'VariableNames', {'all_ids', 'new_ids'}), ...
     fullfile(output_dir, 'rxnidmap.csv'));
 
 %% Write Candidates

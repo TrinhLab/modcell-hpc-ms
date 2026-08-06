@@ -27,9 +27,8 @@ enum SolverType {
     SOLVER_GUROBI = 1,
     SOLVER_CPLEX = 2,
     SOLVER_HIGHS = 3,
-    SOLVER_SCIP = 4,
-    SOLVER_MOSEK = 5,
-    SOLVER_CLP   = 6
+    SOLVER_MOSEK = 4,
+    SOLVER_CLP   = 5
 };
 
 /* LP solve phase for sGCP (growth vs non-growth) */

@@ -4,7 +4,7 @@
 
 ModCell-HPC3 supports multiple LP solvers through a unified abstraction layer:
 - **GLPK** (default): Open-source, always available
-- **Gurobi**, **CPLEX**, **HiGHS**, **SCIP**, **MOSEK**, **Coin CLP (Clp)**: Optional (compiled automatically if headers and libraries are found)
+- **Gurobi**, **CPLEX**, **HiGHS**, **MOSEK**, **Coin CLP (Clp)**: Optional (compiled automatically if headers and libraries are found)
 
 ## Usage
 
@@ -39,7 +39,6 @@ Optional per-solver tuning via `--solver-params-dir`:
 | Gurobi | `gurobi.prm` |
 | CPLEX | `cplex.prm` |
 | HiGHS | `highs.options` |
-| SCIP | `scip.set` |
 | MOSEK | `mosek.par` |
 | GLPK | *(ignored — no param file support)* |
 | Coin CLP (Clp) | *(ignored — no param file support)* |
@@ -95,11 +94,10 @@ During the build process, you will see output indicating which solvers were auto
 [✓] Gurobi found: including support
 [✓] CPLEX found: including support
 [✓] HiGHS found: including support
-[✓] SCIP found: including support
 [✓] MOSEK found: including support
 [✓] Clp found: including support
 
-Building modcell3 with 6 additional solver(s)
+Building modcell3 with 5 additional solver(s)
 ```
 
 If a solver's header or library is not found at the specified path, it will be skipped gracefully:
@@ -115,7 +113,6 @@ To configure the paths for your local installations of optional solvers, edit th
 - `GUROBI_DIR`
 - `CPLEX_DIR`
 - `HIGHS_DIR`
-- `SCIP_DIR`
 - `MOSEK_DIR`
 - `CLP_DIR`
 
@@ -126,12 +123,11 @@ make GUROBI_DIR=/custom/path/to/gurobi CLP_DIR=/custom/path/to/clp
 
 ### Shared Library Paths (LD_LIBRARY_PATH)
 
-For solvers that link dynamically (such as Gurobi, SCIP, MOSEK, or Clp), you must ensure their library directories are included in your `LD_LIBRARY_PATH` environment variable before running `modcell3`.
+For solvers that link dynamically (such as Gurobi, MOSEK, or Clp), you must ensure their library directories are included in your `LD_LIBRARY_PATH` environment variable before running `modcell3`.
 
 For example, on the UTK cluster, you can load them or set them in your environment:
 ```bash
 export LD_LIBRARY_PATH=/lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/gurobi1301/linux64/lib:$LD_LIBRARY_PATH
-export LD_LIBRARY_PATH=/lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/scipoptsuite-10.0.1/lib64:$LD_LIBRARY_PATH
 export LD_LIBRARY_PATH=/lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/Clp_install/lib:$LD_LIBRARY_PATH
 ```
 

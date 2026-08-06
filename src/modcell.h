@@ -45,6 +45,9 @@ enum class MigrationTopology {
                                      * separate GRB_DoubleParam_TimeLimit (seconds) configured in lp_solver.cpp. */
 #define LP_MSG_LEV GLP_MSG_OFF 	/* GLP output, options are: GLP_MSG_ERR  (will sometimes indicate that an LP could not be solved due to numerical issues), GLP_MSG_ALL (usefull for debuggin), or GLP_MSG_OFF (to avoid output)*/
 #define OBJ_TOL 0.015 		/* Tolerance value to consider two objectives different. Currently only look at two decimal digits, the 0.005 in the last place is for rounding */
+#define MINIMIZER_REVERT_TOL 1e-5 /* Final non-degradation check for module/deletion minimizers (matches verify_logical_correctness.py) */
+#define MINIMIZER_NEAR_ZERO_TOL 1e-6 /* Skip deletion minimization when all objectives are below this */
+#define OBJECTIVE_SNAP_TOL 1e-12 /* Values below this are stored and printed as +0.0 (canonical zero) */
 #define FLUX_TOL 1e-7 		/* Flux below this is treated as zero for module-skip shortcut */
 #define DUAL_TOL 1e-7 		/* Reduced cost below this is treated as non-binding for deletion-skip shortcut */
 
@@ -165,6 +168,8 @@ void set_blank_individual(MCproblem *mcp, Individual *indv);
 /* functions.cpp */
 void calculate_objectives(MCproblem *mcp, Individual *indv);
 void compute_no_deletion_objectives(MCproblem *mcp);
+double normalize_objective(double obj);
+void reset_lp_warm_start(MCproblem *mcp);
 void crossover(MCproblem *mcp, Individual *parent1, Individual *parent2, Individual *child1, Individual *child2);
 void mutation(MCproblem *mcp, Individual *indv);
 void enforce_module_constraints(MCproblem *mcp, Individual *indv);

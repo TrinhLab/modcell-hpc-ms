@@ -21,6 +21,7 @@ minimize_mr(MCproblem *mcp, Population *parent_population)
     std::vector<int> owned = assigned_indices(static_cast<int>(mcp->population_size),
                                               mpi_pe, mpi_comm_size);
     for (int i : owned) {
+        reset_lp_warm_start(mcp);
         calculate_objectives(mcp, &(parent_population->indv[i]));
         copy_individual(&(parent_population->indv[i]), &(test_population->indv[i]));
         if (mcp->verbose) printf("PE:%d Individual:%d\t", mpi_pe, i);

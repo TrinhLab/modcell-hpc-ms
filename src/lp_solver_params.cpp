@@ -10,7 +10,6 @@ static const char* solver_param_basename(SolverType solver_type) {
         case SOLVER_GUROBI: return "gurobi.prm";
         case SOLVER_CPLEX:  return "cplex.prm";
         case SOLVER_HIGHS:  return "highs.options";
-        case SOLVER_SCIP:   return "scip.set";
         case SOLVER_MOSEK:  return "mosek.par";
         case SOLVER_CLP:    return "clp.par";
         default:            return nullptr;

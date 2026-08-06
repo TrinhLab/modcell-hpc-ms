@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.3
 #   kernelspec:
-#     display_name: gpyjp
+#     display_name: Python 3
 #     language: python
-#     name: gpy_jupyter
+#     name: python3
 # ---
 
 # %%
@@ -575,7 +575,7 @@ def plot_popsize_comparison(df, problem, ax, log_scale=False):
     sns.despine(ax=ax, top=True, right=True)
 
 print("Generating population comparison grouped bar plots...")
-fig, axes = plt.subplots(1, 2, figsize=(10, 5), facecolor='white')
+fig, axes = plt.subplots(1, 2, figsize=(8, 5), facecolor='white')
 problems = ['wgcp', 'sgcp']
 
 for col_idx, problem in enumerate(problems):

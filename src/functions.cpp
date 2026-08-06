@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cassert>
 #include <cstring>
+#include <cmath>
 #include <algorithm>
 #include <memory>
 #include "modcell.h"
@@ -59,6 +60,24 @@ static void restore_deleted_bounds(MCproblem *mcp, LPproblem *lp, int *change_bo
         if (change_bound[j])
             solver_set_col_bnds(lp->solver, lp->cand_col_idx[j], lp->cand_col_type[j],
                                 lp->cand_og_lb[j], lp->cand_og_ub[j]);
+}
+
+double normalize_objective(double obj)
+{
+    if (obj == 0.0)
+        return 0.0;
+    if (std::fabs(obj) < OBJECTIVE_SNAP_TOL)
+        return 0.0;
+    return obj;
+}
+
+void reset_lp_warm_start(MCproblem *mcp)
+{
+    for (int k = 0; k < static_cast<int>(mcp->n_models); k++) {
+        LPproblem *lp = &(mcp->lps[k]);
+        solver_adv_basis(lp->solver);
+        solver_simplex(lp->solver);
+    }
 }
 
 
@@ -299,7 +318,7 @@ void compute_no_deletion_objectives(MCproblem *mcp)
     std::unique_ptr<int[]> change_bound(new int[mcp->n_vars]);
     for (int k = 0; k < static_cast<int>(mcp->n_models); k++) {
         calculate_objective(mcp, &tmp, k, change_bound.get());
-        mcp->lps[k].no_deletion_objective = tmp.objectives[k];
+        mcp->lps[k].no_deletion_objective = normalize_objective(tmp.objectives[k]);
     }
 }
 
@@ -347,7 +366,7 @@ calculate_objectives(MCproblem *mcp, Individual *indv)
         for (k = 0; k < static_cast<int>(mcp->n_models); k++) {
             calculate_objective(mcp, indv, k, change_bound.get());
             if (n_deletions > static_cast<int>(mcp->alpha))
-                indv->penalty_objectives[k] = indv->objectives[k] / n_deletions;
+                indv->penalty_objectives[k] = normalize_objective(indv->objectives[k] / n_deletions);
             else
                 indv->penalty_objectives[k] = indv->objectives[k];
         }
@@ -447,5 +466,6 @@ void calculate_objective(MCproblem *mcp, Individual *indv, int k, int *change_bo
             indv->objectives[k] = 0;
     }
 
+    indv->objectives[k] = normalize_objective(indv->objectives[k]);
     restore_deleted_bounds(mcp, lp, change_bound);
 }

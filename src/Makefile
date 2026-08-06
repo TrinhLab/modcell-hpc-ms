@@ -19,10 +19,6 @@ HIGHS_DIR ?= /lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/HiGHS_rebu
 HIGHS_INC = $(HIGHS_DIR)/include/highs
 HIGHS_LIB = $(HIGHS_DIR)/lib64
 
-SCIP_DIR ?= /lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/scipoptsuite-10.0.1
-SCIP_INC = $(SCIP_DIR)/include
-SCIP_LIB = $(SCIP_DIR)/lib64
-
 MOSEK_DIR ?= /lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/mosek/11.1/tools/platform/linux64x86
 MOSEK_INC = $(MOSEK_DIR)/h
 MOSEK_LIB = $(MOSEK_DIR)/bin
@@ -89,22 +85,6 @@ $(info [✗] HiGHS: header found but library missing at $(HIGHS_LIB)/libhighs.a 
 endif
 else
 $(info [✗] HiGHS: header not found at $(HIGHS_INC)/Highs.h - skipping)
-endif
-
-# Check for SCIP (need both header and library)
-SCIP_HEADER := $(wildcard $(SCIP_INC)/scip/scip.h)
-SCIP_LIBSO := $(wildcard $(SCIP_LIB)/libscip.so)
-ifneq ($(SCIP_HEADER),)
-ifneq ($(SCIP_LIBSO),)
-$(info [✓] SCIP found: including support)
-CXXFLAGS += -DUSE_SCIP -I$(SCIP_INC)
-LIBS += -L$(SCIP_LIB) -lscip -lpthread
-SRC_EXTRA += lp_solver_scip.cpp
-else
-$(info [✗] SCIP: header found but library missing at $(SCIP_LIB)/libscip.so - skipping)
-endif
-else
-$(info [✗] SCIP: header not found at $(SCIP_INC)/scip/scip.h - skipping)
 endif
 
 # Check for MOSEK (need both header and library)

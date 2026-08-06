@@ -1,4 +1,4 @@
-/* LP Solver abstraction layer - supports GLPK, Gurobi, CPLEX, HiGHS, SCIP, MOSEK, Clp */
+/* LP Solver abstraction layer - supports GLPK, Gurobi, CPLEX, HiGHS, MOSEK, Clp */
 #include "lp_solver_interface.h"
 #include "lp_solver_params.h"
 #include "lp_solver_glpk.h"
@@ -13,10 +13,6 @@
 
 #ifdef USE_HIGHS
 #include "lp_solver_highs.h"
-#endif
-
-#ifdef USE_SCIP
-#include "lp_solver_scip.h"
 #endif
 
 #ifdef USE_MOSEK
@@ -49,9 +45,6 @@ void solver_init(SolverType solver_type, int verbose, const char *params_dir, in
                 break;
             case SOLVER_HIGHS:
                 fprintf(stderr, "Using HiGHS solver\n");
-                break;
-            case SOLVER_SCIP:
-                fprintf(stderr, "Using SCIP solver\n");
                 break;
             case SOLVER_MOSEK:
                 fprintf(stderr, "Using MOSEK solver\n");
@@ -100,15 +93,6 @@ static LPSolverImpl* create_solver_impl(SolverType solver_type) {
                 return new HighsSolver();
 #else
                 fprintf(stderr, "Warning: HiGHS not available (compiled without USE_HIGHS). Falling back to GLPK.\n");
-                g_solver_type = SOLVER_GLPK;
-                return new GLPKSolver();
-#endif
-            
-            case SOLVER_SCIP:
-#ifdef USE_SCIP
-                return new SCIPSolver();
-#else
-                fprintf(stderr, "Warning: SCIP not available (compiled without USE_SCIP). Falling back to GLPK.\n");
                 g_solver_type = SOLVER_GLPK;
                 return new GLPKSolver();
 #endif

@@ -1,5 +1,5 @@
 Using GLPK solver
-Modcell version: 9c1259acc6958c0e3adf79b11cc04824c330f969
+Modcell version: 676d1eabcaaad866f4b721ecefccd58bf2bd14ed
 Comm size: 1.
 OpenMP threads: 8
 Using GLPK solver (default)
