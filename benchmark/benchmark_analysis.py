@@ -49,7 +49,7 @@ sns.set_style("ticks", {"font.family": "Arial"})
 sns.set_context("notebook", font_scale=0.9)
 sns.set_palette("pastel")
 
-# %matplotlib inline
+# # %matplotlib inline
 
 # %% Paths and shared constants
 BENCHMARK_DIR = Path("/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/benchmark")
@@ -110,7 +110,7 @@ SOL_QUAL_CFG = {
     "obj_round_decimals": 3,
     "ilp_solver": "scipy",
     "max_cover_sols": 1000,
-    "figsize": (6, 8),
+    "figsize": (7, 8),
     "font": "Arial",
     "font_scale": 0.8,
     "palette": "pastel",
@@ -495,8 +495,8 @@ def plot_objective_figure(agg_df, objective, cfg=None):
             if i == 0:
                 ax.set_title(CASE_LABELS[case_key])
             set_dynamic_ylim(ax, panel_vals)
-            if i == 0 and j == len(CASE_ORDER) - 1:
-                ax.legend(title="pop", bbox_to_anchor=(1.02, 1), loc="upper left")
+            if i == 0 and j == 1:
+                ax.legend(title="pop", loc="best", frameon=True)
             if cfg["despine"]:
                 sns.despine(ax=ax)
 
@@ -882,7 +882,7 @@ def runtime_plot_popsize_comparison(
         ha="right",
     )
     if show_legend:
-        ax.legend(title="Population")
+        ax.legend(title="Population", loc="best", frameon=True)
     ax.grid(False)
     sns.despine(ax=ax, top=True, right=True)
 
@@ -891,13 +891,15 @@ def plot_combined_popsize_comparison(case_dfs, include_custom=INCLUDE_CUSTOM):
     """2x2: rows=wgcp/sgcp, columns=cases (20 modules | 148 modules)."""
     pop_colors = {250: RUNTIME_PALETTE[0], 500: RUNTIME_PALETTE[3]}
     problems = ["wgcp", "sgcp"]
-    fig, axes = plt.subplots(2, 2, figsize=(8, 7), facecolor="white", squeeze=False)
+    figsize = (7, 4)
+    fig, axes = plt.subplots(2, 2, figsize=figsize, facecolor="white", squeeze=False)
 
     for row_idx, problem in enumerate(problems):
         for col_idx, case_key in enumerate(CASE_ORDER):
             ax = axes[row_idx, col_idx]
             ax.set_facecolor("white")
-            show_legend = row_idx == 0 and col_idx == len(CASE_ORDER) - 1
+            # Legend on first-row, second-column panel only
+            show_legend = row_idx == 0 and col_idx == 1
             runtime_plot_popsize_comparison(
                 case_dfs[case_key],
                 problem,
@@ -915,8 +917,10 @@ def plot_combined_popsize_comparison(case_dfs, include_custom=INCLUDE_CUSTOM):
                 ax.set_ylabel(f"{problem.upper()}\nTime/generation (s)", fontweight="bold")
 
     fig.tight_layout()
+    # Save at exact figsize (no bbox_inches='tight', which changes image size)
     out_path = FIGURES_DIR / "popsize_comparison.png"
-    fig.savefig(out_path, dpi=300, bbox_inches="tight")
+    fig.set_size_inches(figsize)
+    fig.savefig(out_path, dpi=300)
     if __name__ != "__main__":
         plt.show()
     else:
@@ -941,7 +945,7 @@ def run_runtime_analysis(case_key, include_custom=INCLUDE_CUSTOM):
     figures_dir = case["figures_dir"]
 
     print("Generating solver comparison bar plots...")
-    fig, axes = plt.subplots(2, 2, figsize=(6, 6), facecolor="white")
+    fig, axes = plt.subplots(2, 2, figsize=(6, 4), facecolor="white")
     for row_idx, problem in enumerate(problems):
         for col_idx, popsize in enumerate(popsizes):
             ax = axes[row_idx, col_idx]
@@ -958,7 +962,7 @@ def run_runtime_analysis(case_key, include_custom=INCLUDE_CUSTOM):
     print(f"Plot saved to: {out_path}")
 
     print("Generating time-series plots...")
-    fig, axes = plt.subplots(2, 2, figsize=(6, 5), facecolor="white")
+    fig, axes = plt.subplots(2, 2, figsize=(6, 4), facecolor="white")
     for row_idx, problem in enumerate(problems):
         for col_idx, popsize in enumerate(popsizes):
             ax = axes[row_idx, col_idx]
