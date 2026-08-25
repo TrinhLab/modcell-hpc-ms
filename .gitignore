@@ -4,6 +4,7 @@ notes/
 __pycache__
 /tools/tentative
 src/modcell
+src/modcell3dev
 .Archive/
 # Temporary
 template/
