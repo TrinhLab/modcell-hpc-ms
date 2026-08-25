@@ -27,7 +27,6 @@ import os
 import re
 import warnings
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from functools import lru_cache
 from pathlib import Path
 
 import matplotlib
@@ -46,7 +45,7 @@ if __name__ == "__main__":
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
 sns.set_style("ticks", {"font.family": "Arial"})
-sns.set_context("notebook", font_scale=0.9)
+sns.set_context("notebook", font_scale=0.8)
 sns.set_palette("pastel")
 
 # # %matplotlib inline
@@ -80,6 +79,7 @@ BAR_EDGECOLOR = "black"
 BAR_LINEWIDTH = 1.2
 BAR_ALPHA = 0.8
 SOLVER_TICK_ROTATION = 45
+SORT_POPSIZE = 500
 
 RUNTIME_CASES = {
     "gem": {
@@ -151,9 +151,27 @@ METRIC_LABELS = {
     "min_cover": "Min cover set size",
 }
 
+# Lower-is-better metrics sort ascending; others sort descending (higher first).
+METRIC_SORT_ASCENDING = {"min_cover": True}
+
 _ILP_SOLVER = None
 
 # %% Solution quality — helpers
+def _nan_last_sort_key(value, ascending=True):
+    if pd.isna(value):
+        return (1, 0.0)
+    return (0, value if ascending else -value)
+
+
+def sol_qual_sorted_solvers(sub, solvers, metric, sort_pop=SORT_POPSIZE):
+    ascending = METRIC_SORT_ASCENDING.get(metric, False)
+    def key(solver):
+        row = sub[(sub["solver"] == solver) & (sub["pop"] == sort_pop)]
+        val = row[f"{metric}_mean"].iloc[0] if not row.empty else np.nan
+        return _nan_last_sort_key(val, ascending=ascending)
+    return sorted(solvers, key=key)
+
+
 def sol_qual_solver_order(objective, cfg=None):
     cfg = SOL_QUAL_CFG if cfg is None else cfg
     if objective == "sgcp":
@@ -236,24 +254,15 @@ def objective_tuples(obj_matrix, decimals=None):
     return {tuple(row) for row in round_objectives(obj_matrix, decimals)}
 
 
-def is_dominated_max(point, others):
-    for other in others:
-        if np.array_equal(point, other):
-            continue
-        if np.all(other >= point) and np.any(other > point):
-            return True
-    return False
-
-
 def non_dominated_mask(obj_matrix):
     n = obj_matrix.shape[0]
     if n == 0:
         return np.array([], dtype=bool)
-    mask = np.ones(n, dtype=bool)
-    for i in range(n):
-        if is_dominated_max(obj_matrix[i], obj_matrix):
-            mask[i] = False
-    return mask
+    ge = (obj_matrix[None, :, :] >= obj_matrix[:, None, :]).all(axis=2)
+    gt = (obj_matrix[None, :, :] > obj_matrix[:, None, :]).any(axis=2)
+    dominates = ge & gt
+    np.fill_diagonal(dominates, False)
+    return ~dominates.any(axis=1)
 
 
 def unique_non_dominated_points(obj_matrix, decimals=None):
@@ -289,12 +298,6 @@ def max_compat_count(obj_matrix, threshold):
 
 def n_pareto_solutions(obj_matrix, decimals=None):
     return len(unique_non_dominated_points(obj_matrix, decimals))
-
-
-@lru_cache(maxsize=None)
-def min_cover_size_from_path(path, threshold, ilp_solver):
-    df = pd.read_csv(path)
-    return min_cover_size(df, threshold=threshold, ilp_solver=resolve_ilp_solver(ilp_solver))
 
 
 def _min_cover_scipy(compat):
@@ -370,37 +373,50 @@ def build_reference_fronts(records_with_points):
     return refs
 
 
+def _process_post_csv(meta, dataset_key, cfg):
+    meta = dict(meta)
+    meta["dataset"] = dataset_key
+    path = meta["path"]
+    df = pd.read_csv(path)
+    obj = load_objectives(df)
+    threshold = threshold_for(meta["objective"], cfg)
+    pf_record = {
+        **meta,
+        "pf_points": unique_non_dominated_points(obj),
+        "all_points": list(objective_tuples(obj)),
+    }
+    row = {
+        "dataset": dataset_key,
+        "objective": meta["objective"],
+        "solver": meta["solver_label"],
+        "program": meta["program"],
+        "pop": meta["pop"],
+        "replicate": meta["replicate"],
+        "variant": meta["variant"],
+        "threshold": threshold,
+        "n_pf": n_pareto_solutions(obj),
+        "compat_pct": compat_unique_pct(obj, threshold, N_PRODUCTS[dataset_key]),
+        "max_compat": max_compat_count(obj, threshold),
+        "min_cover": min_cover_size(df, threshold=threshold, ilp_solver=cfg["ilp_solver"]),
+        "path": path,
+    }
+    return row, pf_record
+
+
 def analyze_results_dir(results_dir, dataset_key, cfg=None):
     cfg = SOL_QUAL_CFG if cfg is None else cfg
-    rows = []
-    pf_records = []
-    for meta in discover_post_csvs(results_dir):
-        meta = dict(meta)
-        meta["dataset"] = dataset_key
-        path = meta["path"]
-        df = pd.read_csv(path)
-        obj = load_objectives(df)
-        threshold = threshold_for(meta["objective"], cfg)
-        pf_records.append({
-            **meta,
-            "pf_points": unique_non_dominated_points(obj),
-            "all_points": list(objective_tuples(obj)),
-        })
-        rows.append({
-            "dataset": dataset_key,
-            "objective": meta["objective"],
-            "solver": meta["solver_label"],
-            "program": meta["program"],
-            "pop": meta["pop"],
-            "replicate": meta["replicate"],
-            "variant": meta["variant"],
-            "threshold": threshold,
-            "n_pf": n_pareto_solutions(obj),
-            "compat_pct": compat_unique_pct(obj, threshold, N_PRODUCTS[dataset_key]),
-            "max_compat": max_compat_count(obj, threshold),
-            "min_cover": min_cover_size_from_path(path, threshold, cfg["ilp_solver"]),
-            "path": path,
-        })
+    metas = discover_post_csvs(results_dir)
+    results = []
+    with ProcessPoolExecutor(max_workers=os.cpu_count() or 8) as executor:
+        futures = {
+            executor.submit(_process_post_csv, meta, dataset_key, cfg): meta
+            for meta in metas
+        }
+        for future in as_completed(futures):
+            results.append(future.result())
+    results.sort(key=lambda pair: pair[0]["path"])
+    rows = [row for row, _ in results]
+    pf_records = [rec for _, rec in results]
     refs = build_reference_fronts(pf_records)
     for row, rec in zip(rows, pf_records):
         ref_key = (rec["dataset"], rec["pop"], rec["objective"], rec["replicate"])
@@ -465,6 +481,7 @@ def plot_objective_figure(agg_df, objective, cfg=None):
                 s for s in sol_qual_solver_order(objective, cfg)
                 if s in sub["solver"].values
             ]
+            solvers = sol_qual_sorted_solvers(sub, solvers, metric)
             x_base = np.arange(len(solvers))
             panel_vals = []
             for pop_idx, pop in enumerate(cfg["pop_order"]):
@@ -480,7 +497,7 @@ def plot_objective_figure(agg_df, objective, cfg=None):
                     means,
                     width=bar_w,
                     label=str(pop),
-                    color=palette[pop_idx + 1],
+                    color=palette[pop_idx + 2],
                     edgecolor=BAR_EDGECOLOR,
                     linewidth=BAR_LINEWIDTH,
                     alpha=BAR_ALPHA,
@@ -506,8 +523,7 @@ def plot_objective_figure(agg_df, objective, cfg=None):
         out = f"{cfg['output_stems'][objective]}.{fmt}"
         fig.savefig(out, dpi=cfg["dpi"], bbox_inches="tight")
         saved.append(out)
-    if __name__ == "__main__":
-        plt.close(fig)
+    plt.close(fig)
     return fig, saved
 
 
@@ -653,7 +669,7 @@ def load_runtime_data(results_dir, filename_pat):
     log_files = list(Path(results_dir).glob("*.log"))
     print(f"Processing {len(log_files)} log files in {results_dir} ...")
     records = []
-    with ProcessPoolExecutor(max_workers=min(os.cpu_count() or 4, 8)) as executor:
+    with ProcessPoolExecutor(max_workers=os.cpu_count() or 8) as executor:
         futures = {
             executor.submit(process_log_file, lf, filename_pat): lf for lf in log_files
         }
@@ -733,7 +749,19 @@ def runtime_get_config_log_paths(df, problem, popsize, tool, solver, variant):
     return q["log_path"].unique()
 
 
-def runtime_get_configs_to_plot(df, problem, popsize, include_custom=False):
+def runtime_sort_configs(df, problem, configs, popsize=SORT_POPSIZE):
+    """Sort solver configs by mean time/generation at popsize (fastest first)."""
+    def key(cfg):
+        tool, solver, variant, _ = cfg
+        data = runtime_get_config_data(df, problem, popsize, tool, solver, variant)
+        mean = data.mean() if len(data) else np.nan
+        return _nan_last_sort_key(mean, ascending=True)
+    return sorted(configs, key=key)
+
+
+def runtime_get_configs_to_plot(
+    df, problem, popsize, include_custom=False, sort_by_pop=SORT_POPSIZE,
+):
     configs = []
     if problem == "wgcp":
         data = runtime_get_config_data(df, problem, popsize, "modcell", "glpk", "—")
@@ -753,6 +781,8 @@ def runtime_get_configs_to_plot(df, problem, popsize, include_custom=False):
             configs.append((
                 "modcell3", solver, "custom", f"{RUNTIME_SOLVER_NAMES[solver]} (custom)"
             ))
+    if sort_by_pop is not None:
+        configs = runtime_sort_configs(df, problem, configs, popsize=sort_by_pop)
     return configs
 
 
@@ -854,7 +884,7 @@ def runtime_plot_popsize_comparison(
     show_legend=True,
 ):
     popsizes = [250, 500]
-    configs = runtime_get_configs_to_plot(df, problem, 250, include_custom)
+    configs = runtime_get_configs_to_plot(df, problem, SORT_POPSIZE, include_custom)
     if not configs:
         ax.text(0.5, 0.5, "No data", ha="center", va="center", transform=ax.transAxes)
         return
@@ -891,7 +921,7 @@ def plot_combined_popsize_comparison(case_dfs, include_custom=INCLUDE_CUSTOM):
     """2x2: rows=wgcp/sgcp, columns=cases (20 modules | 148 modules)."""
     pop_colors = {250: RUNTIME_PALETTE[0], 500: RUNTIME_PALETTE[3]}
     problems = ["wgcp", "sgcp"]
-    figsize = (7, 4)
+    figsize = (8, 6)
     fig, axes = plt.subplots(2, 2, figsize=figsize, facecolor="white", squeeze=False)
 
     for row_idx, problem in enumerate(problems):
@@ -921,10 +951,7 @@ def plot_combined_popsize_comparison(case_dfs, include_custom=INCLUDE_CUSTOM):
     out_path = FIGURES_DIR / "popsize_comparison.png"
     fig.set_size_inches(figsize)
     fig.savefig(out_path, dpi=300)
-    if __name__ != "__main__":
-        plt.show()
-    else:
-        plt.close(fig)
+    plt.close(fig)
     print(f"Plot saved to: {out_path}")
     return fig, out_path
 
@@ -955,10 +982,7 @@ def run_runtime_analysis(case_key, include_custom=INCLUDE_CUSTOM):
     fig.tight_layout()
     out_path = figures_dir / "all_solver_comparison.png"
     fig.savefig(out_path, dpi=300, bbox_inches="tight")
-    if __name__ != "__main__":
-        plt.show()
-    else:
-        plt.close(fig)
+    plt.close(fig)
     print(f"Plot saved to: {out_path}")
 
     print("Generating time-series plots...")
@@ -1000,10 +1024,7 @@ def run_runtime_analysis(case_key, include_custom=INCLUDE_CUSTOM):
     fig.tight_layout()
     out_path = figures_dir / "all_spg_over_time.png"
     fig.savefig(out_path, dpi=300, bbox_inches="tight")
-    if __name__ != "__main__":
-        plt.show()
-    else:
-        plt.close(fig)
+    plt.close(fig)
     print(f"Plot saved to: {out_path}")
 
     print("Generating total generation vs time plots...")
@@ -1019,10 +1040,7 @@ def run_runtime_analysis(case_key, include_custom=INCLUDE_CUSTOM):
     fig.tight_layout()
     out_path = figures_dir / "all_gen_vs_time.png"
     fig.savefig(out_path, dpi=300, bbox_inches="tight")
-    if __name__ != "__main__":
-        plt.show()
-    else:
-        plt.close(fig)
+    plt.close(fig)
     print(f"Plot saved to: {out_path}")
     print(f"\nCase runtime plots saved under: {figures_dir}")
     return df, rep_df
