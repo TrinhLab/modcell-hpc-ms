@@ -2,235 +2,145 @@
 
 ## Overview
 
-ModCell-HPC3 supports multiple LP solvers through a unified abstraction layer:
-- **GLPK** (default): Open-source, always available
-- **Gurobi**, **CPLEX**, **HiGHS**, **MOSEK**, **Coin CLP (Clp)**: Optional (compiled automatically if headers and libraries are found)
+Unified LP abstraction with runtime selection (`-l` / `--solver`):
+
+| Solver | Availability | Param file |
+|--------|--------------|------------|
+| **GLPK** | Always (default) | ignored |
+| **Gurobi** | Optional (auto-detect) | `gurobi.prm` |
+| **CPLEX** | Optional | `cplex.prm` |
+| **HiGHS** | Optional | `highs.options` |
+| **MOSEK** | Optional | `mosek.par` |
+| **Coin CLP** | Optional | ignored (built-in defaults only) |
 
 ## Usage
 
-### Specifying the Solver
-
-Use the `--solver` or `-l` command-line option:
-
 ```bash
-# Use GLPK (default)
-./modcell3 -l glpk cases/ecoli-gem/ output.pop
+# From repo root; PROBLEM_DIR is a case directory (not a single .mps file)
+mpirun -np 1 ./src/modcell3 -l glpk cases/ecoli-gem/ results/out.pop
+mpirun -np 1 ./src/modcell3 -l gurobi cases/ecoli-gem/ results/out.pop
+mpirun -np 1 ./src/modcell3 -l clp cases/ecoli-gem/ results/out.pop
 
-# Use Gurobi (if compiled with Gurobi support)
-./modcell3 -l gurobi cases/ecoli-gem/ output.pop
-
-# Use Coin CLP (if compiled with CLP support)
-./modcell3 -l clp cases/ecoli-gem/ output.pop
-
-# Default is GLPK if not specified
-./modcell3 cases/ecoli-gem/ output.pop
+# Default solver is GLPK
+mpirun -np 1 ./src/modcell3 cases/ecoli-gem/ results/out.pop
 ```
 
-### Solver Parameter Files
+If an optional solver was not compiled in, the run falls back to GLPK with a warning.
 
-Optional per-solver tuning via `--solver-params-dir`:
+### Solver parameter files
 
 ```bash
-./modcell3 -l gurobi --solver-params-dir=../solver_params cases/ecoli-gem/ output.pop
+./src/modcell3 -l gurobi --solver-params-dir=solver_params \
+  cases/ecoli-gem/ results/out.pop
 ```
 
-| Solver | Param file (in the given directory) |
-|---|---|
-| Gurobi | `gurobi.prm` |
-| CPLEX | `cplex.prm` |
-| HiGHS | `highs.options` |
-| MOSEK | `mosek.par` |
-| GLPK | *(ignored — no param file support)* |
-| Coin CLP (Clp) | *(ignored — no param file support)* |
+| Situation | Result |
+|-----------|--------|
+| `--solver-params-dir` unset | Built-in C++ defaults |
+| Dir set, file missing | Info on PE 0; built-in defaults |
+| Dir set, file loads | Native params; `Threads=1` forced for Gurobi/CPLEX/MOSEK |
+| GLPK or Clp | Param dir ignored |
 
-**Behavior:**
-- If `--solver-params-dir` is **not** set: built-in defaults in C++ are used.
-- If set but the file is **missing**: built-in defaults are used (info message on PE 0).
-- If set and file **loads**: native parameters are applied; `Threads=1` is always enforced for Gurobi, CPLEX, and MOSEK (MPI safety).
+Profiles:
 
-Example parameter sets are in [`solver_params/`](solver_params/):
-- `solver_params/` — recommended reoptimization profile (matches built-in defaults)
-- `solver_params/vendor/` — vendor-minimal profile (auto method, threads=1, 10 s limit)
+- `solver_params/` — reoptimization profile (matches built-in defaults)
+- `solver_params/vendor/` — vendor-minimal (auto method, threads=1, 10 s)
 
-See [`solver_params/README.md`](solver_params/README.md) for details.
+See [`solver_params/README.md`](solver_params/README.md).
 
-### OpenMP thread count
+### OpenMP
 
-ModCell-HPC3 is built with OpenMP and parallelizes the loop over production networks inside each MPI rank. Set `OMP_NUM_THREADS` in the job environment:
+Fitness is OpenMP-parallel over production networks inside each MPI rank:
 
 | Setting | Use |
-|---|---|
-| `OMP_NUM_THREADS=1` | Serial per-rank evaluation (default safe baseline) |
-| `OMP_NUM_THREADS=2` | Typical when each rank uses ~2 cores |
+|---------|-----|
+| `OMP_NUM_THREADS=1` | Serial per-rank (safe baseline) |
+| `OMP_NUM_THREADS=2` | Typical when each rank has ~2 cores |
 
-LP solver internal threads remain at **1** (enforced in code and `solver_params/`). Ensure `(MPI ranks per node) × OMP_NUM_THREADS` does not exceed cores per node.
-
-### View All Options
+LP internal threads stay at **1**. Keep `(MPI ranks per node) × OMP_NUM_THREADS` ≤ cores per node.
 
 ```bash
-./modcell3 --help
+./src/modcell3 --help   # -l / --solver, --solver-params-dir
 ```
 
-Look for:
-```
--l, --solver=STRING              LP solver: 'glpk' (default), 'gurobi', ...
-    --solver-params-dir=DIR      Directory with solver-specific parameter files
-```
+## Build / auto-detection
 
-## Compilation and Auto-Detection
-
-The build system in ModCell-HPC3 features automatic detection of all available LP solvers. There is no need to specify which solver to compile manually; the `src/Makefile` checks for the presence of headers and libraries for each solver at their configured paths.
-
-### Building the Application
-
-Simply run:
 ```bash
 cd src
-make
+make clean && make
 ```
 
-During the build process, you will see output indicating which solvers were auto-detected and included, for example:
-```text
-[✓] Gurobi found: including support
-[✓] CPLEX found: including support
-[✓] HiGHS found: including support
-[✓] MOSEK found: including support
-[✓] Clp found: including support
-
-Building modcell3 with 5 additional solver(s)
-```
-
-If a solver's header or library is not found at the specified path, it will be skipped gracefully:
-```text
-[✗] MOSEK: header not found at /path/to/mosek.h - skipping
-```
-
-### Configuring Solver Paths
-
-To configure the paths for your local installations of optional solvers, edit the corresponding `*_DIR` variables in `src/Makefile`:
-
-- `GLPK_DIR` (Required)
-- `GUROBI_DIR`
-- `CPLEX_DIR`
-- `HIGHS_DIR`
-- `MOSEK_DIR`
-- `CLP_DIR`
-
-Alternatively, you can override these paths from the command line when compiling:
-```bash
-make GUROBI_DIR=/custom/path/to/gurobi CLP_DIR=/custom/path/to/clp
-```
-
-### Shared Library Paths (LD_LIBRARY_PATH)
-
-For solvers that link dynamically (such as Gurobi, MOSEK, or Clp), you must ensure their library directories are included in your `LD_LIBRARY_PATH` environment variable before running `modcell3`.
-
-For example, on the UTK cluster, you can load them or set them in your environment:
-```bash
-export LD_LIBRARY_PATH=/lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/gurobi1301/linux64/lib:$LD_LIBRARY_PATH
-export LD_LIBRARY_PATH=/lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/Clp_install/lib:$LD_LIBRARY_PATH
-```
-
-## Performance Comparison
-
-Run the benchmark to compare solvers:
+Build output lists which optional solvers were found. Configure paths in `src/Makefile` or override:
 
 ```bash
-cd benchmark
-./run_benchmark.sh
+make GUROBI_DIR=/path/to/gurobi CLP_DIR=/path/to/clp
 ```
 
-Expected improvements with Gurobi:
-- **LP solving**: 2-5x faster
-- **Overall runtime**: 10-30% improvement (depending on problem size)
+Variables: `GLPK_DIR` (required), `GUROBI_DIR`, `CPLEX_DIR`, `HIGHS_DIR`, `MOSEK_DIR`, `CLP_DIR`.
 
-## Technical Details
+### Shared libraries
 
-### Solver Abstraction Layer
+Dynamic solvers need their lib dirs on `LD_LIBRARY_PATH` before running:
 
-Files:
-- `src/lp_solver_interface.h` - Abstract base class (`LPSolverImpl`) and C API definitions
-- `src/lp_solver.h` - Unified solver interface handle
-- `src/lp_solver.cpp` - Factory pattern implementation, dispatcher to solver-specific backends
-- `src/lp_solver_glpk.cpp/h`, `src/lp_solver_gurobi.cpp/h`, `src/lp_solver_clp.cpp/h`, etc. - Concrete solver implementations
-
-Key functions:
-- `solver_init()` - Initialize solver backend and load parameters
-- `solver_create_problem()` - Factory function to create LP problem
-- `solver_simplex()` - Solve LP
-- `solver_get_col_prim()` - Retrieve primal solution value
-- `solver_cache_objective()` / `solver_restore_objective()` - Cache and restore objective coefficients
-- `solver_set_min_product_objective()` - Configure solver to minimize product secretion flux
-- `solver_set_phase()` - Configure solver phase (growth vs non-growth)
-
-### Memory Management
-
-All core data structures (`Individual`, `Population`, `LPproblem`, `MCproblem`) have been fully modernized using C++ standard containers (`std::vector`, `std::string`) and RAII memory management, eliminating manual C-style `malloc`/`free` and preventing memory leaks.
-
-## Example Test Cases
-
-### Test with GLPK
 ```bash
-cd test
-# Run test case 1 with GLPK (default)
-../src/modcell3 -a 5 -b 0 -n 100 -s 100 -l glpk \
-    ../cases/ecoli-core/lac__D.mps out.pop
+export LD_LIBRARY_PATH=/path/to/gurobi/lib:/path/to/Clp/lib:$LD_LIBRARY_PATH
 ```
 
-### Test with Gurobi
+## Abstraction layer (source map)
+
+| File | Role |
+|------|------|
+| `src/lp_solver_interface.h` | Abstract `LPSolverImpl` + C API |
+| `src/lp_solver.h` / `.cpp` | Handle + factory / dispatcher |
+| `src/lp_solver_{glpk,gurobi,cplex,highs,mosek,clp}.*` | Backends |
+| `src/lp_solver_params.*` | Param-file loading |
+
+Key ops: `solver_init`, `solver_create_problem`, `solver_simplex`, `solver_get_col_prim`, `solver_cache_objective` / `solver_restore_objective`, `solver_set_phase`.
+
+## Examples
+
 ```bash
-cd test
-# Same test with Gurobi
-../src/modcell3 -a 5 -b 0 -n 100 -s 100 -l gurobi \
-    ../cases/ecoli-core/lac__D.mps out.pop
+mkdir -p results
+
+mpirun -np 1 ./src/modcell3 -l glpk \
+  -a 5 -b 0 -n 100 -s 100 \
+  cases/ecoli-core-fixed/ results/glpk.pop
+
+mpirun -np 1 ./src/modcell3 -l gurobi \
+  -a 5 -b 0 -n 100 -s 100 \
+  --solver-params-dir=solver_params \
+  cases/ecoli-core-fixed/ results/gurobi.pop
+
+mpirun -np 1 ./src/modcell3 -l clp \
+  -a 5 -b 0 -n 100 -s 100 \
+  cases/ecoli-core-fixed/ results/clp.pop
 ```
 
-### Test with Coin CLP
-```bash
-cd test
-# Same test with Coin CLP
-../src/modcell3 -a 5 -b 0 -n 100 -s 100 -l clp \
-    ../cases/ecoli-core/lac__D.mps out.pop
-```
+Full CLI and math: [`documentations/USER_GUIDE.md`](documentations/USER_GUIDE.md).
 
 ## Troubleshooting
 
-### "Solver requested but not compiled with support"
+**“Solver requested but not compiled with support”**
 
-**Solution**: Recompile after verifying that the corresponding solver's directory variable (`*_DIR`) is set correctly in `src/Makefile` and that both the headers and libraries exist at that location. Run:
 ```bash
-cd src
-make clean
-make
+cd src && make clean && make   # after fixing *_DIR
 ```
 
-### Shared library loading errors (e.g., `error while loading shared libraries: libgurobi130.so`)
+**`error while loading shared libraries: libgurobi….so`**
 
-**Solution**: Ensure that the directory containing the shared library is added to your `LD_LIBRARY_PATH` environment variable:
 ```bash
 export LD_LIBRARY_PATH=/path/to/solver/lib:$LD_LIBRARY_PATH
 ```
 
-### Gurobi license errors
+**Gurobi license**
 
-**Solution**: Ensure Gurobi license is properly configured:
 ```bash
-# Check license
 gurobi_cl --license
-
-# Set license file location
 export GRB_LICENSE_FILE=/path/to/gurobi.lic
 ```
 
-## Integration with Existing Workflows
+## License notes
 
-All existing scripts and tests work unchanged:
-- Default behavior uses GLPK
-- No code changes required
-- Simply add `-l gurobi` to use Gurobi
-
-## License Notes
-
-- **GLPK**: GNU General Public License (GPL)
-- **Gurobi**: Commercial license required (free academic licenses available)
-- ModCell-HPC3: Check project LICENSE file
+- **GLPK**: GPL
+- **Gurobi / CPLEX / MOSEK**: commercial (academic licenses often available)
+- ModCell-HPC3: see `LICENSE`

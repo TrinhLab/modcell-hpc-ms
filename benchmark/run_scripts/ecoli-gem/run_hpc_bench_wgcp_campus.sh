@@ -19,6 +19,12 @@ export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK}
 BENCHMARK_DIR="/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/benchmark"
 RUN_FILE="${BENCHMARK_DIR}/run_files/ecoli-gem/wgcp/wgcp_campus/run_file_${SLURM_ARRAY_TASK_ID}.csv"
 
+if [ ! -f "${RUN_FILE}" ]; then
+    echo "Skipping missing run file (archived or absent): ${RUN_FILE}"
+    exit 0
+fi
+
+
 hostname
 echo "Case ecoli-gem, array task ${SLURM_ARRAY_TASK_ID}: ${RUN_FILE}"
 
