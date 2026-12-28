@@ -98,8 +98,8 @@ Details: [SOLVER_USAGE.md](SOLVER_USAGE.md).
 
 ```text
 Title: ModCell-HPCms: Accelerating Modular Cell Design for Biomanufacturing of Diverse Chemicals at Scale
-Galib Khan and Cong T. Trinh.
-Manuscript under review
+Authors: Galib Khan and Cong T. Trinh.
+Status: Manuscript under peer review
 ```
 
 ## License
