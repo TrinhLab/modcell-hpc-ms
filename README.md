@@ -1,8 +1,8 @@
-# ModCell-HPC3
+# ModCell-HPCms
 
-High-performance ModCell2 multi-objective strain design for many-objective metabolic engineering.
+High-performance multi-objective strain design for metabolic engineering.
 
-Keeps the original workflow and output formats with a modern C++ codebase, MPI/OpenMP parallelism, and multi-solver LP support.
+Keeps the original workflow and output format with a modern C++ codebase, MPI/OpenMP parallelism, and multi-solver LP support.
 
 ## What’s new
 
