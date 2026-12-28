@@ -97,6 +97,7 @@ Details: [SOLVER_USAGE.md](SOLVER_USAGE.md).
 ## Citation
 
 ```text
+Title: ModCell-HPCms: Accelerating Modular Cell Design for Biomanufacturing of Diverse Chemicals at Scale
 Galib Khan and Cong T. Trinh.
 Manuscript under review
 ```
