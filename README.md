@@ -98,7 +98,7 @@ Details: [SOLVER_USAGE.md](SOLVER_USAGE.md).
 
 ```text
 Galib Khan and Cong T. Trinh.
-In preparation.
+Manuscript under review
 ```
 
 ## License
