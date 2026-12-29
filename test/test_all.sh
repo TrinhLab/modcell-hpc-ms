@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Modcell-HPC3 Comprehensive Test Suite
+# ModCell-HPCms Comprehensive Test Suite
 # ==============================================================================
 # Tests all 6 LP solvers (GLPK, Gurobi, CPLEX, HiGHS, MOSEK, Coin CLP)
 # across:
@@ -84,7 +84,7 @@ done
 
 # Print Header
 echo -e "${BLUE}======================================================================${NC}"
-echo -e "${BLUE}             MODCELL-HPC3 COMPREHENSIVE TEST SUITE                    ${NC}"
+echo -e "${BLUE}             MODCELL-HPCMS COMPREHENSIVE TEST SUITE                    ${NC}"
 echo -e "${BLUE}======================================================================${NC}"
 echo -e "Workspace:      $WORKSPACE_DIR"
 echo -e "Test Case:      $CASES_DIR"

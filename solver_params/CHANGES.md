@@ -1,5 +1,7 @@
 # Solver Parameter Tuning: Justification
 
+> **Note:** This is a historical record. The 10 s time limit described below has since been replaced by effectively unlimited values (`1e20`/`1e30`) for the optional solvers.
+
 ## Problem context
 
 `ecoli-gem-148` uses the iML1515 *E. coli* GEM (~2712 reaction variables,

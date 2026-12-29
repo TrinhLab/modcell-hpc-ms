@@ -1,4 +1,4 @@
-# Vendor-minimal profile: MOSEK free optimizer, MPI-safe thread count
+# Reduced profile: MPI-safe thread count, effectively unlimited time
 
 MSK_IPAR_LOG 0
 MSK_IPAR_NUM_THREADS 1

@@ -35,6 +35,22 @@ CXXFLAGS = -O3 -DMODCELL_V_STRING=$(MODCELL_V_STRING) -Wall -I$(GLPK_INC) -std=c
 LIBS = $(GLPK_LIB)/libglpk.a -lm
 SRC_EXTRA =
 
+# Build profiles must be applied before solver detection, which appends to
+# CXXFLAGS and LIBS.
+ifeq ($(flags), develop)
+	CXXFLAGS = -Wall -Wpedantic -g -Wextra -Wno-sign-compare -DMODCELL_V_STRING=$(MODCELL_V_STRING) -I$(GLPK_INC) -std=c++11
+endif
+ifeq ($(flags), optimize)
+	CXXFLAGS = -O3 -march=native -Wall -DMODCELL_V_STRING=$(MODCELL_V_STRING) -I$(GLPK_INC) -std=c++11
+endif
+
+ifeq ($(flags), portable)
+	CXXFLAGS = -O3 -Wall -DMODCELL_V_STRING=$(MODCELL_V_STRING) -I$(GLPK_INC) -std=c++11
+endif
+ifeq ($(link), dynamic)
+	LIBS = -L$(GLPK_LIB) -lglpk -lm
+endif
+
 # ============================================================================
 # AUTO-DETECT AVAILABLE SOLVERS - All found solvers will be compiled in
 # ============================================================================
@@ -123,20 +139,6 @@ $(info )
 $(info Building modcell3 with $(words $(SRC_EXTRA)) additional solver(s))
 $(info )
 
-ifeq ($(flags), develop)
-	CXXFLAGS = -Wall -Wpedantic -g -Wextra -Wno-sign-compare -DMODCELL_V_STRING=$(MODCELL_V_STRING) -I$(GLPK_INC) -std=c++11
-endif
-ifeq ($(flags), optimize)
-	CXXFLAGS = -O3 -march=native -Wall -DMODCELL_V_STRING=$(MODCELL_V_STRING) -I$(GLPK_INC) -std=c++11
-endif
-
-ifeq ($(flags), portable)
-	CXXFLAGS = -O3 -Wall -DMODCELL_V_STRING=$(MODCELL_V_STRING) -I$(GLPK_INC) -std=c++11
-endif
-ifeq ($(link), dynamic)
-	LIBS = -L$(GLPK_LIB) -lglpk
-endif
-
 # OpenMP: parallelize calculate_objectives() over production networks (lps[k]).
 # Runtime thread count is controlled via OMP_NUM_THREADS (1 = serial behavior).
 CXXFLAGS += -fopenmp
@@ -149,11 +151,14 @@ ODIR = obj
 _OBJ = $(SRC:.cpp=.o)
 OBJ = $(patsubst %,$(ODIR)/%,$(_OBJ))
 
-$(ODIR)/%.o: %.cpp
+$(ODIR)/%.o: %.cpp | $(ODIR)
 	$(CXX) -c -o $@ $< $(CXXFLAGS)
 
 modcell3: $(OBJ)
 	$(CXX) -o $@ $^ $(CXXFLAGS) $(LIBS)
+
+$(ODIR):
+	mkdir -p $(ODIR)
 
 clean:
 	rm -f $(ODIR)/*.o modcell3

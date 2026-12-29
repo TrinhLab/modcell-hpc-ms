@@ -1,6 +1,6 @@
-# ModCell-HPC3 Documentation Index
+# ModCell-HPCms Documentation Index
 
-**Last Updated:** September 21, 2026  
+**Last Updated:** December 29, 2026  
 **Scope:** `main` branch — `modcell3` only (no UCB / `modcell3dev`)
 
 ---
@@ -12,8 +12,8 @@
 | -------------------------- | ------------------------------------------------------ |
 | Build, CLI, examples, math | [USER_GUIDE.md](USER_GUIDE.md)                         |
 | Architecture / source map  | [CODEBASE_DOCUMENTATION.md](CODEBASE_DOCUMENTATION.md) |
-| LP solver backends         | `[../SOLVER_USAGE.md](../SOLVER_USAGE.md)`             |
-| Repo overview              | `[../README.md](../README.md)`                         |
+| LP solver backends         | [../SOLVER_USAGE.md](../SOLVER_USAGE.md)             |
+| Repo overview              | [../README.md](../README.md)                         |
 
 
 ---

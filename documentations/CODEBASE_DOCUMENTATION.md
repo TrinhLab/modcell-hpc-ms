@@ -1,4 +1,4 @@
-# ModCell-HPC3: Codebase Documentation
+# ModCell-HPCms: Codebase Documentation
 
 **Branch:** `main`  
 **Date:** September 21, 2026  
@@ -12,7 +12,7 @@
 
 ## 1. Architecture
 
-ModCell-HPC3 runs **NSGA-II** strain design over multiple production-network LPs, with **MPI island-model** migration and optional **OpenMP** parallelism over networks inside each rank.
+ModCell-HPCms runs **NSGA-II** strain design over multiple production-network LPs, with **MPI island-model** migration and optional **OpenMP** parallelism over networks inside each rank.
 
 
 | Layer       | Role                                 | Sources                                                                      |
@@ -89,7 +89,7 @@ Case + MOEA config: `objective_type`, `alpha`/`beta`, `n_models`, `model_names`,
   - default → `run_moea`
   - `--minimize_modules` → `minimize_mr` (needs `-i` population)
   - `--deletion_minimizer` → `minimize_deletions` (optional priority / fast / verify)
-5. `write_population` → `.pop` (multi-rank: `OUTPUT_0.pop`, …)
+5. `write_population` → `.pop` (multi-rank MOEA: `OUTPUT.pop_0`, …)
 6. `MPI_Finalize`
 
 ---
@@ -166,7 +166,7 @@ Random topology uses `do { target = … } while (target == mpi_pe)` (self-migrat
 | File          | Role                                   |
 | ------------- | -------------------------------------- |
 | `pcg_basic.*` | PCG32 RNG (`seed + mpi_pe`)            |
-| `mcutils.h`   | Charlist / string helpers              |
+| `mcutils.hpp` | Charlist / string helpers              |
 | `utlist.h`    | Intrusive doubly-linked lists (fronts) |
 
 
@@ -176,8 +176,8 @@ Legacy `.c` files under `src/` are historical; the build uses the `.cpp` sources
 
 ## 6. Parallelism notes
 
-- **MPI:** required even for `np=1`; islands evolve independently and migrate asynchronously
-- **OpenMP:** `calculate_objectives` parallelizes over `k`; each thread uses `lps[k]` only — solvers stay single-threaded
+- **MPI:** always initialized, even for `np=1`; islands evolve independently and migrate asynchronously
+- **OpenMP:** `calculate_objectives` parallelizes over `k`; each thread uses `lps[k]` only — Gurobi, CPLEX, and MOSEK are forced to 1 thread; HiGHS keeps its default thread setting.
 - Set `OMP_NUM_THREADS` so `(ranks × threads) ≤ cores`
 
 ---

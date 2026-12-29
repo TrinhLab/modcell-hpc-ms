@@ -1,10 +1,8 @@
 # These are environment variables used by modcell-hpc scripts
-export MODCELLHPC3_PATH="/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3"
-# export MODCELL2_PATH="/nfs/home/gkhan2/ModCell/ModCell2"
-# export MATLAB_BIN="${HOME}/progs/matlab/bin/matlab" # Matlab binary
-export PATH="$PATH:/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/io"
-export PATH="$PATH:/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/tools"
-export PATH="$PATH:/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/io/libdom"
-# # export PYTHONPATH="/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/io/libdom"
-export PATH="$PATH:/lustre/isaac24/proj/UTK0336/Modcell/modcell-hpc3/src" #new export to add src folder
-# export MODCELLHPC_S_PATH="/nfs/home/gkhan2/ModCell/modcell-hpc-study" # This is for the modcell-hpc-study repository
+# Source this file from bash: `source paths`
+export MODCELLHPC3_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PATH="$PATH:${MODCELLHPC3_PATH}/io"
+export PATH="$PATH:${MODCELLHPC3_PATH}/tools"
+export PATH="$PATH:${MODCELLHPC3_PATH}/io/libdom"
+export PATH="$PATH:${MODCELLHPC3_PATH}/src" #new export to add src folder
+

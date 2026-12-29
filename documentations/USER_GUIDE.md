@@ -1,4 +1,4 @@
-# ModCell-HPC3 User Guide
+# ModCell-HPCms User Guide
 
 Build, run, and mathematical reference for `modcell3`.
 
@@ -19,7 +19,7 @@ Build, run, and mathematical reference for `modcell3`.
 
 ### 1.1 Prerequisites
 
-| Required | Optional (auto-detected at build) |
+| Required | Optional (enabled if found under `*_DIR`) |
 |----------|-----------------------------------|
 | `mpic++` (MPI C++ wrapper) | Gurobi, CPLEX, HiGHS, MOSEK, Coin CLP |
 | GLPK headers and libraries | |
@@ -39,12 +39,12 @@ make                    # -> src/modcell3
 |---------|-----|
 | `make flags=develop` | Debug symbols |
 | `make flags=optimize` | `-O3 -march=native` |
-| `make flags=portable` | Portable `-O3` |
+| `make flags=portable` | Portable `-O3` (same as default) |
 | `make link=static` | Static GLPK (default) |
 | `make link=dynamic` | Dynamic GLPK |
-| `make GLPK_DIR=/path/to/glpk-4.65` | Override GLPK root |
+| `make GLPK_DIR=/path/to/glpk-4.65` | Override GLPK root (expects `src/glpk.h` and `src/.libs/libglpk.a`) |
 
-Edit `GLPK_DIR`, `GUROBI_DIR`, `CPLEX_DIR`, `HIGHS_DIR`, `MOSEK_DIR`, `CLP_DIR` in `src/Makefile` for persistent paths.
+Edit `GLPK_DIR`, `GUROBI_DIR`, `CPLEX_DIR`, `HIGHS_DIR`, `MOSEK_DIR`, `CLP_DIR` in `src/Makefile` for persistent paths. Each solver must follow the include/lib layout expected there (e.g. Gurobi 13).
 
 ### 1.3 Verify
 
@@ -54,9 +54,9 @@ cd src/
 ./modcell3 --help
 ```
 
-MPI is required even for single-process runs (`mpirun -np 1 ...`).
+`modcell3` always initializes MPI. Launch it with `mpirun -np 1 ...` for single-process runs.
 
-### 1.4 Optional I/O library
+### 1.4 I/O library (used by `io/pop2csv.py`)
 
 ```bash
 cd io/libdom/
@@ -75,8 +75,8 @@ mpirun -np <N> ./src/modcell3 PROBLEM_DIR OUTPUT.pop [OPTIONS]
 
 | Argument | Description |
 |----------|-------------|
-| `PROBLEM_DIR` | Directory with `.mps` models, `cand`, `.ncand`, `.param` files |
-| `OUTPUT.pop` | Output population path; parent directory must exist. Multi-rank runs write `OUTPUT_0.pop`, `OUTPUT_1.pop`, … |
+| `PROBLEM_DIR` | Directory with a shared `cand` file and `.mps`, `.ncand`, `.param` per network. `rxnidmap.csv` maps the sGCP biomass reaction; `modelidmap.csv` is required for `--deletion_priority` |
+| `OUTPUT.pop` | Output population path; parent directory must exist. Multi-rank MOEA runs write `OUTPUT.pop_0`, `OUTPUT.pop_1`, …; minimizers write a single `OUTPUT.pop` |
 
 ### 2.2 Common options
 
@@ -112,7 +112,7 @@ mpirun -np <N> ./src/modcell3 PROBLEM_DIR OUTPUT.pop [OPTIONS]
 | `--fast_deletions` | Reduced-cost shortcuts (priority mode only) |
 | `--verify_fast_deletions` | Cross-check fast shortcuts against full LP |
 
-Minimizers require `--initial_population file.pop`.
+Pass `--initial_population file.pop` to minimizers; without it they run on a random population.
 
 ### 2.4 OpenMP
 
@@ -123,12 +123,13 @@ export OMP_NUM_THREADS=2
 mpirun -np 4 ./src/modcell3 ...
 ```
 
-Keep `(MPI ranks) × OMP_NUM_THREADS` within allocated cores. LP solvers stay single-threaded internally.
+Keep `(MPI ranks per node) × OMP_NUM_THREADS` within allocated cores. Gurobi, CPLEX, and MOSEK are forced to 1 thread; HiGHS keeps its default thread setting.
 
 ### 2.5 Outputs
 
 - `.pop` — deletions, modules, objectives per network
-- Convert: `io/pop2csv.py`, `io/csv2pop.py`
+- Convert: `io/pop2csv.py` (non-dominated individuals by default), `io/csv2pop.py`
+- Merge multi-rank outputs: `io/popmerge.sh`
 
 ---
 
@@ -188,7 +189,6 @@ mpirun -np 1 ./src/modcell3 cases/ecoli-core-fixed/ results/min_mod.pop \
 ```bash
 bash test/test_all.sh              # solver-independent correctness
 bash test/test_mpi_minimizers.sh   # MPI minimizer workflows
-bash test/test_postprocess.sh      # post-processing helpers
 ```
 
 ---

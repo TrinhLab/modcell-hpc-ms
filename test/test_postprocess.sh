@@ -9,6 +9,11 @@ RESULTS_DIR="${SCRIPT_DIR}/results/postprocess"
 SOURCE_CSV="${WORKSPACE_DIR}/benchmark/results_gem/sgcp_modcell3_clp_ecoli-gem_500_a8_b2_vendor_r1.csv"
 INPUT_CSV="${RESULTS_DIR}/sgcp_modcell3_clp_ecoli-gem_500_a8_b2_vendor_r1.csv"
 
+if [ ! -f "${POSTPROCESS}" ]; then
+    echo "Error: ${POSTPROCESS} not found (benchmark/run_scripts/post_process/ is gitignored)." >&2
+    exit 1
+fi
+
 mkdir -p "${RESULTS_DIR}"
 cp -f "${SOURCE_CSV}" "${INPUT_CSV}"
 export LD_LIBRARY_PATH="/lustre/isaac24/proj/UTK0336/Modcell/virtual_env_modcell/Clp_install/lib:${LD_LIBRARY_PATH:-}"

@@ -1,5 +1,5 @@
 # Modcell reoptimization profile (matches built-in defaults)
-# Dual simplex, single thread, 10 s per-LP limit
+# Dual simplex, single thread, effectively unlimited per-LP time
 
 MSK_IPAR_LOG 0
 MSK_IPAR_NUM_THREADS 1

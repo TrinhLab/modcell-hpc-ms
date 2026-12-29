@@ -702,7 +702,11 @@ main (int argc, char **argv)
                 arguments.solver_params_dir[0] ? arguments.solver_params_dir : nullptr,
                 mpi_pe);
 
-    MCproblem mcp = read_problem(arguments.args[0]);
+    /* read_problem() concatenates file names directly onto the directory path. */
+    std::string problem_dir = arguments.args[0];
+    if (!problem_dir.empty() && problem_dir[problem_dir.size() - 1] != '/')
+        problem_dir += '/';
+    MCproblem mcp = read_problem(problem_dir.c_str());
     load_parameters(&mcp, &arguments);
     compute_no_deletion_objectives(&mcp);
     fflush(stdout);

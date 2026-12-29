@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Logical correctness verifier for Modcell-HPC3 test runs.
+"""Logical correctness verifier for ModCell-HPCms test runs.
 
 Validates that MOEA runs, module minimization, and deletion minimization
 satisfy logical and mathematical constraints in a solver-independent manner.
@@ -219,7 +219,7 @@ def verify_minimize_deletions(input_pop, output_pop, priority_model=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Logical verifier for Modcell-HPC3 outputs.")
+    parser = argparse.ArgumentParser(description="Logical verifier for ModCell-HPCms outputs.")
     subparsers = parser.add_subparsers(dest="mode", required=True)
 
     # MOEA parser

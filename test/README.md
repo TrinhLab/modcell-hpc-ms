@@ -1,6 +1,6 @@
-# Modcell-HPC3 Comprehensive Test Suite
+# ModCell-HPCms Comprehensive Test Suite
 
-This directory contains the comprehensive test suite for `modcell3`. It is designed to verify the correct compilation, execution, and logical/mathematical correctness of all 7 supported LP solvers across all core optimization and post-processing workflows.
+This directory contains the comprehensive test suite for `modcell3`. It is designed to verify the correct compilation, execution, and logical/mathematical correctness of all 6 supported LP solvers across all core optimization and post-processing workflows.
 
 ## Design Philosophy
 
@@ -32,7 +32,9 @@ This approach is **100% solver-independent**, extremely fast, and mathematically
 
 ## Test Suite Structure
 
-- `test_all.sh`: The main test runner script. It loops through all 6 solvers and runs the 5 test types for each.
+- `test_all.sh`: The main test runner script. It loops through all 6 solvers and runs the 7 test types for each.
+- `test_mpi_minimizers.sh`: Checks that serial and MPI minimizer outputs match.
+- `test_postprocess.sh`: Compares 1- and 8-thread post-processing output. Requires the gitignored `benchmark/run_scripts/post_process/postprocess_results.sh`.
 - `verify_logical_correctness.py`: A Python script that parses `.pop` files and verifies the logical/mathematical constraints for MOEA, module minimization, and deletion minimization.
 - `results/`: Directory where test logs, `.pop`, and `.csv` outputs are written.
 

@@ -1,4 +1,4 @@
-# Vendor-minimal profile: HiGHS defaults with MPI-safe time limit
+# Reduced profile: silent output, effectively unlimited time
 
 output_flag = false
 log_to_console = false

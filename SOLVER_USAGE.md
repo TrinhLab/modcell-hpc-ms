@@ -1,4 +1,4 @@
-# LP Solver Support in ModCell-HPC3
+# LP Solver Support in ModCell-HPCms
 
 ## Overview
 
@@ -7,7 +7,7 @@ Unified LP abstraction with runtime selection (`-l` / `--solver`):
 | Solver | Availability | Param file |
 |--------|--------------|------------|
 | **GLPK** | Always (default) | ignored |
-| **Gurobi** | Optional (auto-detect) | `gurobi.prm` |
+| **Gurobi** | Optional | `gurobi.prm` |
 | **CPLEX** | Optional | `cplex.prm` |
 | **HiGHS** | Optional | `highs.options` |
 | **MOSEK** | Optional | `mosek.par` |
@@ -30,7 +30,7 @@ If an optional solver was not compiled in, the run falls back to GLPK with a war
 ### Solver parameter files
 
 ```bash
-./src/modcell3 -l gurobi --solver-params-dir=solver_params \
+mpirun -np 1 ./src/modcell3 -l gurobi --solver-params-dir=solver_params \
   cases/ecoli-gem/ results/out.pop
 ```
 
@@ -44,7 +44,9 @@ If an optional solver was not compiled in, the run falls back to GLPK with a war
 Profiles:
 
 - `solver_params/` — reoptimization profile (matches built-in defaults)
-- `solver_params/vendor/` — vendor-minimal (auto method, threads=1, 10 s)
+- `solver_params/vendor/` — reduced profile (threads=1 for Gurobi/CPLEX/MOSEK, effectively unlimited time limit)
+
+Parameter files are loaded on top of the built-in defaults, and each LP solve sets the simplex method by phase (dual for growth, primal for non-growth). CPLEX re-applies its built-in defaults after loading, so those settings override the file.
 
 See [`solver_params/README.md`](solver_params/README.md).
 
@@ -57,20 +59,20 @@ Fitness is OpenMP-parallel over production networks inside each MPI rank:
 | `OMP_NUM_THREADS=1` | Serial per-rank (safe baseline) |
 | `OMP_NUM_THREADS=2` | Typical when each rank has ~2 cores |
 
-LP internal threads stay at **1**. Keep `(MPI ranks per node) × OMP_NUM_THREADS` ≤ cores per node.
+Gurobi, CPLEX, and MOSEK are forced to 1 thread; HiGHS keeps its default thread setting. Keep `(MPI ranks per node) × OMP_NUM_THREADS` ≤ cores per node.
 
 ```bash
 ./src/modcell3 --help   # -l / --solver, --solver-params-dir
 ```
 
-## Build / auto-detection
+## Build / solver detection
 
 ```bash
 cd src
 make clean && make
 ```
 
-Build output lists which optional solvers were found. Configure paths in `src/Makefile` or override:
+Build output lists which optional solvers were found under their configured `*_DIR`. Each solver must follow the include/lib layout expected in `src/Makefile` (e.g. Gurobi 13). Configure paths in `src/Makefile` or override:
 
 ```bash
 make GUROBI_DIR=/path/to/gurobi CLP_DIR=/path/to/clp
@@ -120,7 +122,7 @@ Full CLI and math: [`documentations/USER_GUIDE.md`](documentations/USER_GUIDE.md
 
 ## Troubleshooting
 
-**“Solver requested but not compiled with support”**
+**“Warning: <Solver> not available (compiled without USE_<SOLVER>). Falling back to GLPK.”**
 
 ```bash
 cd src && make clean && make   # after fixing *_DIR
@@ -143,4 +145,4 @@ export GRB_LICENSE_FILE=/path/to/gurobi.lic
 
 - **GLPK**: GPL
 - **Gurobi / CPLEX / MOSEK**: commercial (academic licenses often available)
-- ModCell-HPC3: see `LICENSE`
+- ModCell-HPCms: see `LICENSE`

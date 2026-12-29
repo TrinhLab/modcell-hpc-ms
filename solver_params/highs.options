@@ -1,5 +1,5 @@
 # Modcell reoptimization profile (matches built-in defaults)
-# Dual simplex, presolve OFF (warm-start reoptimization), 10 s per-LP limit
+# Dual simplex, presolve OFF (warm-start reoptimization), effectively unlimited per-LP time
 
 output_flag = false
 log_to_console = false

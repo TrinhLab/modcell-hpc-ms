@@ -12,7 +12,11 @@ import os
 
 _doublepp = ndpointer(dtype=np.uintp, ndim=1, flags='C')
 
-_dll = ctypes.CDLL(os.path.join(os.environ['MODCELLHPC_PATH'],'io','libdom','libdom.so'))
+if 'MODCELLHPC_PATH' in os.environ:
+    _libdom_path = os.path.join(os.environ['MODCELLHPC_PATH'],'io','libdom','libdom.so')
+else:
+    _libdom_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'libdom.so')
+_dll = ctypes.CDLL(_libdom_path)
 
 _fdom = _dll.fdom
 _fdom.argtypes = [ctypes.c_int, ctypes.c_int, _doublepp, ctypes.c_void_p]

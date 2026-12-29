@@ -8,9 +8,11 @@ Usage examples:
     pop2csv.py problem_path population_path -o ouput_path
 """
 
-import os, argparse
+import os, sys, argparse
 import pandas as pd
 import numpy as np
+# Fallback only: an existing PYTHONPATH entry for libdomi still takes precedence.
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'libdom'))
 from libdomi import fdom
 
 def main():

@@ -1,4 +1,4 @@
-# Vendor-minimal profile: auto method, MPI-safe thread count, 10 s limit
+# Reduced profile: auto method (overridden per phase at solve time), MPI-safe thread count, effectively unlimited time
 # Use: --solver-params-dir=solver_params/vendor
 
 Method -1

@@ -1,4 +1,4 @@
-# Vendor-minimal profile: auto LP method, MPI-safe thread count, 10 s limit
+# Reduced profile: MPI-safe thread count, effectively unlimited time
 
 CPXPARAM_ScreenOutput 0
 CPXPARAM_MIP_Display 0
